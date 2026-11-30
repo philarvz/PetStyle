@@ -1,0 +1,33 @@
+import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { AppShell } from '@/layouts/AppShell/AppShell';
+import { ProtectedRoute } from '@/auth/ProtectedRoute';
+import { LoginPage } from '@/features/auth/LoginPage';
+import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
+import { ReservationsPage } from '@/features/reservations/pages/ReservationsPage';
+import { ServicesPage } from '@/features/services/pages/ServicesPage';
+import { PackagesPage } from '@/features/packages/pages/PackagesPage';
+import { TrackingBoardPage } from '@/features/tracking/pages/TrackingBoardPage';
+import { TrackingDetailPage } from '@/features/tracking/pages/TrackingDetailPage';
+import { ClientsPage } from '@/features/clients/pages/ClientsPage';
+
+export const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
+  {
+    element: <ProtectedRoute />,
+    children: [
+      {
+        element: <AppShell />,
+        children: [
+          { path: '/', element: <DashboardPage /> },
+          { path: '/reservaciones', element: <ReservationsPage /> },
+          { path: '/servicios', element: <ServicesPage /> },
+          { path: '/paquetes', element: <PackagesPage /> },
+          { path: '/seguimiento', element: <TrackingBoardPage /> },
+          { path: '/seguimiento/:code', element: <TrackingDetailPage /> },
+          { path: '/clientes', element: <ClientsPage /> },
+          { path: '*', element: <Navigate to="/" replace /> },
+        ],
+      },
+    ],
+  },
+]);
