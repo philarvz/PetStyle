@@ -1,0 +1,42 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "PetStyle API (local)",
+      "request": "launch",
+      "mainClass": "mx.petstyle.PetStyleApplication",
+      "projectName": "petstyle",
+      "cwd": "${workspaceFolder}/service/petstyle",
+      "env": {
+        "DC_SERVER_PORT": "8080",
+        "DC_SPRING_PROFILE": "dev",
+        "DC_DB_HOST": "localhost",
+        "DC_DB_PORT": "5433",
+        "DC_DB_NAME": "petstyle",
+        "DC_DB_USER": "citalis",
+        "DC_DB_PASS": "citalis_dev",
+        "DC_JWT_SECRET": "dev-secret-change-me-pretty-long-not-for-prod-at-least-32-chars",
+        "DC_JWT_EXPIRATION_MS": "900000",
+        "DC_JWT_REFRESH_EXPIRATION_MS": "604800000",
+        "DC_CORS_ALLOWED_ORIGINS": "http://localhost:5173"
+      },
+      "console": "internalConsole"
+    },
+    {
+      "type": "node",
+      "name": "PetStyle Client (Vite dev)",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/client",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "console": "integratedTerminal"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "PetStyle · API + Client",
+      "configurations": ["PetStyle API (local)", "PetStyle Client (Vite dev)"]
+    }
+  ]
+}
