@@ -7,6 +7,8 @@ playwright-report
 test-results
 .eslintcache
 *.local
+*.tsbuildinfo
+vite.config.d.ts
 .env
 .env.local
 .env.*.local
