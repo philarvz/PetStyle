@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "PetStyle API (local)",
+      "request": "launch",
+      "mainClass": "mx.petstyle.PetStyleApplication",
+      "projectName": "petstyle",
+      "cwd": "${workspaceFolder}/service/petstyle",
+      "args": "--spring.profiles.active=local",
+      "console": "internalConsole"
+    },
+    {
+      "type": "node",
+      "name": "PetStyle Client (Vite dev)",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/client",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "console": "integratedTerminal"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "PetStyle · API + Client",
+      "configurations": ["PetStyle API (local)", "PetStyle Client (Vite dev)"]
+    }
+  ]
+}

@@ -30,7 +30,7 @@ public class DBConnection {
     private String dbPass;
 
     @Bean
-    public DataSource getConnection() {
+    DataSource getConnection() {
         DriverManagerDataSource src = new DriverManagerDataSource();
         src.setUrl(String.format("jdbc:postgresql://%s:%s/%s", dbHost, dbPort, dbName));
         src.setDriverClassName("org.postgresql.Driver");

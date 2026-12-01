@@ -33,8 +33,7 @@ src/
 ├── theme/              design system KoraPet Suite (tokens + MUI overrides)
 ├── api/
 │   ├── client.ts       axios + interceptores JWT
-│   ├── queryClient.ts  TanStack Query (polling fallback de 15 s)
-│   └── websocket.ts    STOMP sobre SockJS con disparo de fallback
+│   └── queryClient.ts  TanStack Query (polling 15 s para vistas en vivo)
 ├── auth/               AuthContext + ProtectedRoute
 ├── layouts/AppShell/   Sidebar + Header (RF-GLB-01..07)
 ├── components/         componentes reutilizables
@@ -49,11 +48,6 @@ src/
 └── lib/                formateadores es-MX (MXN, 24 h, es-MX)
 ```
 
-## Realtime (plan B incluido)
+## Realtime (HTTP-only)
 
-El estado "en vivo" del tablero de seguimiento se sincroniza por dos vías simultáneas:
-
-1. **STOMP + SockJS** sobre `/ws`. SockJS cae solo a HTTP si WebSocket no está disponible.
-2. **Polling** de 15 s via `refetchInterval` de TanStack Query (RNF-04).
-
-Si el deploy no permite WS en absoluto, cambia `VITE_REALTIME_MODE=polling` y la app funciona sólo con el polling.
+PetStyle no usa WebSocket. Las vistas que necesitan datos en vivo (tablero de seguimiento, KPIs del dashboard) sondean la API con `refetchInterval` de TanStack Query. El baseline es 15 s (`REALTIME_POLL_INTERVAL_MS` en `api/queryClient.ts`).

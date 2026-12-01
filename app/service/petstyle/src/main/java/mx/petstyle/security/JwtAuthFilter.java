@@ -15,8 +15,8 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Esqueleto del filtro JWT. En la Fase 2 se conecta con el UserService
- * para resolver authorities desde la BD.
+ * Resuelve el token Bearer, valida la firma y publica un principal con
+ * las authorities derivadas del claim "role" del JWT.
  */
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
@@ -34,24 +34,35 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String header = request.getHeader("Authorization");
-        if (header != null && header.startsWith("Bearer ")) {
-            String token = header.substring(7);
-            try {
-                String username = jwtService.extractUsername(token);
-                if (username != null
-                        && SecurityContextHolder.getContext().getAuthentication() == null
-                        && jwtService.isValid(token, username)) {
+        if (header == null || !header.startsWith("Bearer ")) {
+            chain.doFilter(request, response);
+            return;
+        }
 
-                    // TODO (Fase 2): resolver authorities desde el UserService.
-                    var authorities = List.of(new SimpleGrantedAuthority("ROLE_USER"));
+        String token = header.substring(7);
+        try {
+            String username = jwtService.extractUsername(token);
+            if (username != null
+                    && SecurityContextHolder.getContext().getAuthentication() == null
+                    && jwtService.isValid(token, username)) {
 
-                    var auth = new UsernamePasswordAuthenticationToken(username, null, authorities);
-                    auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(auth);
-                }
-            } catch (Exception ignored) {
-                // Token invalido: el request sigue como anonimo.
+                String role = jwtService.extractClaim(token, c -> c.get("role", String.class));
+                var authorities = role == null
+                        ? List.<SimpleGrantedAuthority>of()
+                        : List.of(new SimpleGrantedAuthority("ROLE_" + role));
+
+                var principal = org.springframework.security.core.userdetails.User.builder()
+                        .username(username)
+                        .password("") // ya autenticado via JWT
+                        .authorities(authorities)
+                        .build();
+
+                var auth = new UsernamePasswordAuthenticationToken(principal, null, authorities);
+                auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(auth);
             }
+        } catch (Exception ignored) {
+            // Token invalido o expirado: el request sigue como anonimo.
         }
 
         chain.doFilter(request, response);
