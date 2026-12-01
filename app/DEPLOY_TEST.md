@@ -213,6 +213,7 @@ ENV_DB_PORT=3306
 ENV_DB_NAME=petstyle_test
 ENV_DB_USER=petstyle
 ENV_DB_PASS=<USER_PASSWORD>
+ENV_SERVER_PORT=8080
 ENV_SPRING_PROFILE=prod
 ENV_JWT_SECRET=<openssl rand -base64 48>
 ENV_JWT_EXPIRATION_MS=900000
@@ -269,14 +270,14 @@ Jenkins debería dispararse solo por el webhook. Mira *Blue Ocean* o *Build Hist
 docker ps --format "table {{.Names}}\t{{.Status}}" | grep petstyle
 
 # Deberías ver:
-#   petstyle-api-test  Up 20 seconds
-#   petstyle-web-test  Up 20 seconds
+#   petstyle-backend-test  Up 20 seconds
+#   petstyle-frontend-test  Up 20 seconds
 #   petstyle-mysql     Up 1 hour (healthy)
 #   edge-nginx         Up 1 hour
 #   edge-certbot       Up 1 hour
 
 # Smoke directo al contenedor:
-docker exec petstyle-api-test curl -fs http://localhost:8080/api/health
+docker exec petstyle-backend-test curl -fs http://localhost:8080/api/health
 ```
 
 ### 4.3 Verifica desde afuera
@@ -311,7 +312,7 @@ El MySQL compartido (`petstyle-mysql`) se puede usar para todos, cada uno con su
 | Síntoma | Causa | Fix |
 |---|---|---|
 | Jenkins build timeout en `docker compose build` | Instancia chica (t2.micro) | Sube a t3.small o más; Spring Boot build necesita ~1GB RAM |
-| `502 Bad Gateway` al entrar al dominio | El contenedor `petstyle-web-test` no está arriba o no está en `edge-net` | `docker network inspect edge-net` y verifica que esté el contenedor |
+| `502 Bad Gateway` al entrar al dominio | El contenedor `petstyle-frontend-test` no está arriba o no está en `edge-net` | `docker network inspect edge-net` y verifica que esté el contenedor |
 | `certbot` falla con `Connection refused` | El Security Group no abre 80 | Revisa §2.2 |
 | MySQL no acepta conexión del api | `petstyle-mysql` no está en `edge-net` o el user no tiene permisos | `docker network connect edge-net petstyle-mysql` y re-aplica GRANT |
 | Login responde pero `/api/services` devuelve 403 | JWT expiró (15 min) | Vuelve a loguear |
