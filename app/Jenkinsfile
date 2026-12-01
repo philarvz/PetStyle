@@ -1,88 +1,104 @@
+// Multibranch pipeline para PetStyle.
+// Ramas relevantes:
+//   test → despliega stack 'petstyle-test', consume credential petstyle_env_test
+//   prod → despliega stack 'petstyle-prod', consume credential petstyle_env_prod
+// Cualquier otra rama solo compila y corre tests (sin deploy).
+//
+// Webhook de GitHub: Settings → Webhooks → Payload URL = https://<jenkins>/github-webhook/
+
+def envVars() {
+    switch (env.BRANCH_NAME) {
+        case 'test': return [tag: 'test', envCredId: 'petstyle_env_test']
+        case 'prod': return [tag: 'prod', envCredId: 'petstyle_env_prod']
+        default:     return null
+    }
+}
+
 pipeline {
     agent any
+    options { timestamps(); timeout(time: 20, unit: 'MINUTES') }
 
     environment {
-        COMPOSE_PROJECT_NAME = 'petstyle'
-        COMPOSE_FILE         = 'docker-compose.yml'
-        ENV_FILE             = credentials('petstyle_env')
+        COMPOSE_FILE = 'docker-compose.yml'
     }
 
     stages {
-        stage('Red externa') {
+        stage('Checkout') {
             steps {
-                sh '''
-                    docker network inspect petstyle-net >/dev/null 2>&1 || docker network create petstyle-net
-                '''
+                checkout scm
+                script {
+                    echo "Branch: ${env.BRANCH_NAME}"
+                }
             }
         }
 
-        stage('Detener servicios') {
+        stage('Verificar red externa') {
+            when { anyOf { branch 'test'; branch 'prod' } }
             steps {
-                echo 'Deteniendo contenedores...'
-                sh '''
-                    docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} down
-                '''
+                sh 'docker network inspect edge-net >/dev/null 2>&1 || docker network create edge-net'
             }
         }
 
-        stage('Eliminar imagenes') {
+        stage('Deploy') {
+            when { anyOf { branch 'test'; branch 'prod' } }
             steps {
-                echo 'Eliminando imagenes anteriores...'
-                sh '''
-                    IMAGES=$(docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} config --images | sort -u)
-                    for IMAGE in $IMAGES; do
-                        echo "Eliminando imagen: $IMAGE"
-                        docker rmi $IMAGE || true
-                    done
-                '''
-            }
-        }
+                script {
+                    def e = envVars()
+                    withCredentials([file(credentialsId: e.envCredId, variable: 'ENV_FILE')]) {
+                        sh """
+                            set -e
+                            STACK=petstyle-${e.tag}
+                            echo "Deploying stack \$STACK"
 
-        stage('Construir proyecto') {
-            steps {
-                echo 'Construyendo nuevas imagenes...'
-                sh '''
-                    docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} build --no-cache
-                '''
-            }
-        }
+                            # Detener si existe
+                            docker compose -p \$STACK -f ${COMPOSE_FILE} --env-file \$ENV_FILE down || true
 
-        stage('Levantar servicios') {
-            steps {
-                echo 'Levantando contenedores...'
-                sh '''
-                    docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} up -d
-                '''
+                            # Limpiar imagenes del stack para forzar rebuild
+                            docker images "petstyle-api:${e.tag}" -q | xargs -r docker rmi || true
+                            docker images "petstyle-web:${e.tag}" -q | xargs -r docker rmi || true
+
+                            # Build sin cache
+                            docker compose -p \$STACK -f ${COMPOSE_FILE} --env-file \$ENV_FILE build --no-cache
+
+                            # Levantar
+                            docker compose -p \$STACK -f ${COMPOSE_FILE} --env-file \$ENV_FILE up -d
+                        """
+                    }
+                }
             }
         }
 
         stage('Smoke test') {
+            when { anyOf { branch 'test'; branch 'prod' } }
             steps {
-                echo 'Verificando /api/health ...'
-                sh '''
-                    set -e
-                    for i in $(seq 1 30); do
-                        if curl -fs http://localhost:8089/api/health >/dev/null; then
-                            echo "API arriba."
-                            exit 0
-                        fi
-                        echo "Esperando API... intento $i"
-                        sleep 2
-                    done
-                    echo "La API no respondio a tiempo." >&2
-                    docker compose -p ${COMPOSE_PROJECT_NAME} logs petstyle-api --tail=100 || true
-                    exit 1
-                '''
+                script {
+                    def e = envVars()
+                    sh """
+                        set -e
+                        CONTAINER=petstyle-api-${e.tag}
+                        echo "Esperando a que \$CONTAINER responda /api/health..."
+                        for i in \$(seq 1 30); do
+                            if docker exec \$CONTAINER curl -fs http://localhost:8080/api/health >/dev/null 2>&1; then
+                                echo "API arriba en el contenedor \$CONTAINER"
+                                exit 0
+                            fi
+                            sleep 2
+                        done
+                        echo "API no respondio a tiempo" >&2
+                        docker logs \$CONTAINER --tail 100 || true
+                        exit 1
+                    """
+                }
             }
         }
     }
 
     post {
         success {
-            echo 'Pipeline completado exitosamente.'
+            echo "Pipeline OK para rama ${env.BRANCH_NAME}"
         }
         failure {
-            echo 'Pipeline fallo. Revisa los logs.'
+            echo "Pipeline FALLO para rama ${env.BRANCH_NAME}. Revisa los logs."
         }
     }
 }

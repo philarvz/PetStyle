@@ -1,0 +1,63 @@
+# Stack de infraestructura compartida en el EC2 del integrador.
+# Se despliega UNA SOLA VEZ (no por proyecto).
+#
+# Cumplimiento clausula [4]:
+#   - nginx:   expone 80 y 443 al host (los unicos para trafico web).
+#   - certbot: no publica puertos.
+#   - mysql:   expone 3306 al host (unico puerto de BD permitido).
+#
+# Todos los contenedores comparten 'edge-net'. Cada stack de proyecto se
+# une a la misma red para poder enrutar por el nginx sin publicar puertos.
+
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: edge-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    networks:
+      - edge-net
+    command: >
+      /bin/sh -c "while :; do sleep 6h & wait $${!}; nginx -s reload; done & nginx -g 'daemon off;'"
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: edge-certbot
+    restart: unless-stopped
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: >
+      /bin/sh -c "trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done"
+
+  mysql:
+    image: mysql:8.0
+    container_name: petstyle-mysql
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${EDGE_MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${EDGE_MYSQL_DEFAULT_DB}
+      MYSQL_USER: ${EDGE_MYSQL_USER}
+      MYSQL_PASSWORD: ${EDGE_MYSQL_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+    networks:
+      - edge-net
+
+networks:
+  edge-net:
+    name: edge-net
+    driver: bridge
+
+volumes:
+  mysql-data:
