@@ -28,14 +28,13 @@ export DC_DB_HOST=localhost DC_DB_PORT=5433 DC_DB_NAME=petstyle \
 
 - `GET /api/health` → health check.
 - `GET /swagger-ui.html` → documentación interactiva.
-- `WS  /ws` → endpoint STOMP (SockJS habilitado como fallback de transporte).
 
 ## Estructura
 
 ```
 src/main/java/mx/petstyle/
 ├── PetStyleApplication.java
-├── config/            SecurityConfig, WebSocketConfig, OpenApiConfig, CorsConfig, DBConnection
+├── config/            SecurityConfig, OpenApiConfig, CorsConfig, DBConnection
 ├── kernel/            ApiResponse, PageResponse, ApiException, GlobalExceptionHandler
 ├── security/          JwtService, JwtAuthFilter, AuthController (/api/auth/**)
 ├── health/            HealthController (/api/health)
@@ -60,4 +59,4 @@ src/main/java/mx/petstyle/
 - Todos los endpoints bajo `/api/...` sin versionar.
 - Respuesta estándar: `ApiResponse { message, data, error, status }`.
 - Migraciones Flyway en `src/main/resources/db/migration` (`V{n}__descripcion.sql`).
-- Realtime: STOMP sobre `/ws` con SockJS activo → fallback automático a HTTP si WS no está permitido. El cliente además mantiene polling como plan C (`VITE_REALTIME_MODE=polling`).
+- Realtime: 100% HTTP. El cliente refresca con polling de TanStack Query (`refetchInterval`). Sin WebSocket.

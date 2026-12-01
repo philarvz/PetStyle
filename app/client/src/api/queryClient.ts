@@ -3,9 +3,10 @@ import { QueryClient } from '@tanstack/react-query';
 /**
  * Cliente global de TanStack Query.
  *
- * El refetchInterval se usa como PLAN B del realtime: si la conexion
- * WebSocket/SockJS no esta disponible, la UI sigue refrescando sola
- * cada 15 segundos (RNF-04 del documento de requerimientos).
+ * Como PetStyle usa solo HTTP (sin WebSocket), las vistas que necesitan
+ * datos "en vivo" (tablero de seguimiento, KPIs del dashboard) se refrescan
+ * con polling via refetchInterval = REALTIME_POLL_INTERVAL_MS en el
+ * useQuery correspondiente.
  */
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -20,4 +21,4 @@ export const queryClient = new QueryClient({
   },
 });
 
-export const REALTIME_REFETCH_INTERVAL_MS = 15_000;
+export const REALTIME_POLL_INTERVAL_MS = 15_000;

@@ -53,7 +53,7 @@ Nunca se mergea directo a `main` o `prod`.
 ## Convenciones
 
 - **Endpoints REST:** `/api/...` (sin versionar).
-- **Realtime:** WebSocket STOMP + SockJS como fallback de transporte, y *polling* de TanStack Query (`refetchInterval` 15 s) como baseline por si WS no está disponible.
+- **Realtime:** 100% HTTP. Las vistas "en vivo" usan *polling* de TanStack Query (`refetchInterval` 15 s). Sin WebSocket.
 - **IDs de requerimientos:** los PRs y commits referencian `RF-*`, `RN-*` o `RNF-*` del documento `PetStyle_Requerimientos.md`.
 
 ---
@@ -67,7 +67,7 @@ app/
 ├── Jenkinsfile                  # pipeline (down → build --no-cache → up)
 ├── .env.example
 ├── infra/
-│   └── nginx/petstyle.conf      # reverse proxy en EC2 (TLS, /api → :8080, /ws upgrade)
+│   └── nginx/petstyle.conf      # reverse proxy en EC2 (TLS, /api → :8080)
 ├── service/
 │   ├── Dockerfile
 │   └── petstyle/                # proyecto Spring Boot
