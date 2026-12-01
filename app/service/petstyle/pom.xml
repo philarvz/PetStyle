@@ -77,12 +77,6 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- WebSocket + STOMP + SockJS fallback -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-websocket</artifactId>
-        </dependency>
-
         <!-- Documentacion OpenAPI/Swagger -->
         <dependency>
             <groupId>org.springdoc</groupId>

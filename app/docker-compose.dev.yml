@@ -14,8 +14,6 @@ services:
     command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 80"
     environment:
       VITE_API_URL: ${ENV_CLIENT_API_URL}
-      VITE_WS_URL: ${ENV_CLIENT_WS_URL}
-      VITE_REALTIME_MODE: ${ENV_CLIENT_REALTIME_MODE}
     volumes:
       - ./client:/app
       - /app/node_modules
