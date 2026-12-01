@@ -1,56 +1,36 @@
-# =========================================================================
-# PetStyle stack para EC2 (clausula [4] del integrador).
-# Estructura inspirada en pmng/docker-compose.yml (servicios con prefijo
-# del proyecto + container_name explicito + red externa compartida).
-#
-# Diferencias deliberadas con pmng:
-# - NINGUN contenedor publica puertos al host (pmng sí publicaba 8089 y
-#   5173 — esto viola la clausula [4] del integrador).
-# - Red compartida 'edge-net' entre los 3 proyectos + nginx + mysql.
-# - Image tag parametrizado (${ENV_IMAGE_TAG}) para correr test y prod
-#   en paralelo (pmng usaba 'v1.0' literal porque solo tenia un entorno).
-# =========================================================================
-
 services:
   petstyle-backend:
-    image: petstyle-backend:${ENV_IMAGE_TAG}
+    image: backend:v1.0
     build:
       context: ./service
-    container_name: petstyle-backend-${ENV_IMAGE_TAG}
-    restart: unless-stopped
+    container_name: petstyle-servicios
     environment:
       DC_SERVER_PORT: ${ENV_SERVER_PORT}
-      DC_SPRING_PROFILE: ${ENV_SPRING_PROFILE}
       DC_DB_HOST: ${ENV_DB_HOST}
       DC_DB_PORT: ${ENV_DB_PORT}
       DC_DB_NAME: ${ENV_DB_NAME}
       DC_DB_USER: ${ENV_DB_USER}
       DC_DB_PASS: ${ENV_DB_PASS}
+      DC_SPRING_PROFILE: ${ENV_SPRING_PROFILE}
       DC_JWT_SECRET: ${ENV_JWT_SECRET}
       DC_JWT_EXPIRATION_MS: ${ENV_JWT_EXPIRATION_MS}
       DC_JWT_REFRESH_EXPIRATION_MS: ${ENV_JWT_REFRESH_EXPIRATION_MS}
       DC_CORS_ALLOWED_ORIGINS: ${ENV_CORS_ALLOWED_ORIGINS}
-    expose:
-      - "8080"
+    ports:
+      - "8089:8080"
     networks:
-      - edge-net
+      - petstyle-net
 
   petstyle-frontend:
-    image: petstyle-frontend:${ENV_IMAGE_TAG}
+    image: frontend:v1.0
     build:
       context: ./client
       args:
-        # La SPA llama /api relativo: nginx-edge enruta al backend.
         VITE_API_URL: ${ENV_CLIENT_API_URL}
-    container_name: petstyle-frontend-${ENV_IMAGE_TAG}
-    restart: unless-stopped
-    depends_on:
-      - petstyle-backend
-    expose:
-      - "80"
-    networks:
-      - edge-net
+    container_name: petstyle-cliente
+    ports:
+      - "5173:80"
 
 networks:
-  edge-net:
+  petstyle-net:
     external: true
