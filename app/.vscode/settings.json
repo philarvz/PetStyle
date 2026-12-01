@@ -1,0 +1,18 @@
+{
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.import.maven.enabled": true,
+  "java.compile.nullAnalysis.mode": "automatic",
+  "spring-boot.ls.problem.application-properties.enabled": true,
+  "spring.initializr.defaultLanguage": "Java",
+  "files.exclude": {
+    "**/target": true,
+    "**/node_modules": true,
+    "**/dist": true
+  },
+  "search.exclude": {
+    "**/package-lock.json": true,
+    "**/target": true,
+    "**/node_modules": true,
+    "**/dist": true
+  }
+}
