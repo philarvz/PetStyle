@@ -8,8 +8,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import javax.sql.DataSource;
 
 /**
- * Configuracion de datasource siguiendo el patron de pmng,
- * pero adaptado a PostgreSQL.
+ * Datasource con el patron de pmng, apuntando a MySQL 8
+ * (clausula [4] del integrador).
  */
 @Configuration
 public class DBConnection {
@@ -32,8 +32,10 @@ public class DBConnection {
     @Bean
     DataSource getConnection() {
         DriverManagerDataSource src = new DriverManagerDataSource();
-        src.setUrl(String.format("jdbc:postgresql://%s:%s/%s", dbHost, dbPort, dbName));
-        src.setDriverClassName("org.postgresql.Driver");
+        src.setUrl(String.format(
+                "jdbc:mysql://%s:%s/%s?useSSL=false&serverTimezone=America/Mexico_City&allowPublicKeyRetrieval=true&createDatabaseIfNotExist=true",
+                dbHost, dbPort, dbName));
+        src.setDriverClassName("com.mysql.cj.jdbc.Driver");
         src.setUsername(dbUser);
         src.setPassword(dbPass);
         return src;
