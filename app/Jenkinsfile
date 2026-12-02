@@ -1,54 +1,92 @@
-pipeline{
+pipeline {
     agent any
+
     environment {
-        COMPOSE_PROJECT_NAME = 'petstyle'
         COMPOSE_FILE = 'docker-compose.yml'
-        ENV_FILE = credentials('petstyle_env')
     }
+
     stages {
+        stage('Resolver ambiente') {
+            steps {
+                script {
+                    // Jenkins SCM entrega env.GIT_BRANCH (p.ej. "origin/test").
+                    // Cuando el checkout queda detached, caemos al nombre de la rama remota que contiene HEAD.
+                    def raw = env.GIT_BRANCH ?: env.BRANCH_NAME ?: ''
+                    def branch = raw.replaceFirst(/^origin\//, '').trim()
+                    if (!branch || branch == 'HEAD') {
+                        branch = sh(
+                            script: "git branch -r --contains HEAD | grep -v HEAD | head -n1 | sed 's,.*origin/,,'",
+                            returnStdout: true
+                        ).trim()
+                    }
+                    if (!['test', 'prod'].contains(branch)) {
+                        error("Rama no soportada para deploy: '${branch}'. Solo 'test' o 'prod'.")
+                    }
+                    env.DEPLOY_ENV           = branch
+                    env.COMPOSE_PROJECT_NAME = "petstyle-${branch}"
+                    env.ENV_CREDENTIAL_ID    = "petstyle_${branch}_env"
+                    echo "Ambiente        : ${env.DEPLOY_ENV}"
+                    echo "Proyecto compose: ${env.COMPOSE_PROJECT_NAME}"
+                    echo "Credencial env  : ${env.ENV_CREDENTIAL_ID}"
+                }
+            }
+        }
+
         stage('Detener servicios') {
             steps {
                 echo 'Deteniendo contenedores...'
-                sh '''
-                    docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} down
-                '''
+                withCredentials([file(credentialsId: env.ENV_CREDENTIAL_ID, variable: 'ENV_FILE')]) {
+                    sh '''
+                        docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} down
+                    '''
+                }
             }
         }
-        stage('Eliminar imágenes') {
+
+        stage('Eliminar imagenes') {
             steps {
-                echo 'Eliminando imágenes anteriores...'
-                sh '''
-                    IMAGES=$(docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} config --images | sort -u)
-                    for IMAGE in $IMAGES; do
-                        echo "Eliminando imagen: $IMAGE"
-                        docker rmi $IMAGE || true
-                    done
-                '''
+                echo 'Eliminando imagenes anteriores...'
+                withCredentials([file(credentialsId: env.ENV_CREDENTIAL_ID, variable: 'ENV_FILE')]) {
+                    sh '''
+                        IMAGES=$(docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} config --images | sort -u)
+                        for IMAGE in $IMAGES; do
+                            echo "Eliminando imagen: $IMAGE"
+                            docker rmi $IMAGE || true
+                        done
+                    '''
+                }
             }
         }
+
         stage('Construir proyecto') {
             steps {
-                echo 'Construyendo nuevas imágenes...'
-                sh '''
-                    docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} build --no-cache
-                '''
+                echo 'Construyendo nuevas imagenes...'
+                withCredentials([file(credentialsId: env.ENV_CREDENTIAL_ID, variable: 'ENV_FILE')]) {
+                    sh '''
+                        docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} build --no-cache
+                    '''
+                }
             }
         }
+
         stage('Levantar servicios') {
             steps {
                 echo 'Levantando contenedores...'
-                sh '''
-                    docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} up -d
-                '''
+                withCredentials([file(credentialsId: env.ENV_CREDENTIAL_ID, variable: 'ENV_FILE')]) {
+                    sh '''
+                        docker compose -p ${COMPOSE_PROJECT_NAME} -f ${COMPOSE_FILE} --env-file ${ENV_FILE} up -d
+                    '''
+                }
             }
         }
     }
+
     post {
         success {
-            echo 'Pipeline completado exitosamente.'
+            echo "Pipeline '${env.DEPLOY_ENV}' completado exitosamente."
         }
         failure {
-            echo 'Pipeline falló. Por favor, revisa los logs para más detalles.'
+            echo "Pipeline '${env.DEPLOY_ENV}' fallo. Revisa los logs."
         }
     }
 }
