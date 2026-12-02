@@ -11,6 +11,10 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    // Prefijo de ruta publica. Build-time (afecta urls de assets en el
+    // index.html del bundle). En test queda /petstyle-test/, en prod
+    // /petstyle-prod/, en dev local '/' para no romper el proxy de Vite.
+    base: env.VITE_BASE_PATH || '/',
     resolve: {
       alias: {
         '@': path.resolve(__dirname, 'src'),
