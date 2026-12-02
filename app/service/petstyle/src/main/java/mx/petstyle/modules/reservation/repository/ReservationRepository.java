@@ -2,6 +2,7 @@ package mx.petstyle.modules.reservation.repository;
 
 import mx.petstyle.modules.reservation.model.Reservation;
 import mx.petstyle.modules.reservation.model.ReservationStatus;
+import mx.petstyle.modules.stage.model.ReservationStage;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -77,4 +78,53 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     List<Reservation> findByStatusForDay(@Param("status") ReservationStatus status,
                                          @Param("dayStart") LocalDateTime dayStart,
                                          @Param("dayEnd") LocalDateTime dayEnd);
+
+    /**
+     * Carga la reservacion + relaciones + stages ordenados para el detalle
+     * de tracking y para las mutaciones del TrackingService.
+     */
+    @Query("""
+            SELECT r FROM Reservation r
+            JOIN FETCH r.pet p
+            JOIN FETCH p.tutor
+            JOIN FETCH r.station
+            JOIN FETCH r.stylist
+            LEFT JOIN FETCH r.basePackage
+            LEFT JOIN FETCH r.baseService
+            LEFT JOIN FETCH r.stages st
+            WHERE r.id = :id
+            """)
+    Optional<Reservation> findByIdForTracking(@Param("id") Long id);
+
+    /**
+     * Tablero Kanban: solo reservaciones activas del dia (no canceladas,
+     * no-show ni ya entregadas). Precarga stages y relaciones para la UI.
+     */
+    @Query("""
+            SELECT DISTINCT r FROM Reservation r
+            JOIN FETCH r.pet p
+            JOIN FETCH p.tutor
+            JOIN FETCH r.station
+            JOIN FETCH r.stylist
+            LEFT JOIN FETCH r.basePackage
+            LEFT JOIN FETCH r.baseService
+            LEFT JOIN FETCH r.stages st
+            WHERE r.startAt < :dayEnd AND r.endAt > :dayStart
+              AND r.status NOT IN (
+                mx.petstyle.modules.reservation.model.ReservationStatus.CANCELADA,
+                mx.petstyle.modules.reservation.model.ReservationStatus.NO_SHOW,
+                mx.petstyle.modules.reservation.model.ReservationStatus.ENTREGADA
+              )
+            ORDER BY r.startAt ASC
+            """)
+    List<Reservation> findForTrackingBoard(@Param("dayStart") LocalDateTime dayStart,
+                                           @Param("dayEnd") LocalDateTime dayEnd);
+
+    @Query("""
+            SELECT st FROM mx.petstyle.modules.stage.model.ReservationStage st
+            JOIN FETCH st.reservation r
+            LEFT JOIN FETCH r.stages
+            WHERE st.id = :id
+            """)
+    Optional<ReservationStage> findStageById(@Param("id") Long id);
 }
