@@ -9,13 +9,16 @@ pipeline {
         stage('Resolver ambiente') {
             steps {
                 script {
-                    // Jenkins SCM entrega env.GIT_BRANCH (p.ej. "origin/test").
-                    // Cuando el checkout queda detached, caemos al nombre de la rama remota que contiene HEAD.
+                    // Jenkins SCM entrega env.GIT_BRANCH como "origin/test", "origin2/test",
+                    // "refs/heads/test", etc. Normalizamos todos esos prefijos.
                     def raw = env.GIT_BRANCH ?: env.BRANCH_NAME ?: ''
-                    def branch = raw.replaceFirst(/^origin\//, '').trim()
+                    def branch = raw
+                        .replaceFirst(/^refs\/heads\//, '')
+                        .replaceFirst(/^origin\d*\//, '')
+                        .trim()
                     if (!branch || branch == 'HEAD') {
                         branch = sh(
-                            script: "git branch -r --contains HEAD | grep -v HEAD | head -n1 | sed 's,.*origin/,,'",
+                            script: "git branch -r --contains HEAD | grep -v HEAD | head -n1 | sed -E 's,.*origin[0-9]*/,,'",
                             returnStdout: true
                         ).trim()
                     }
