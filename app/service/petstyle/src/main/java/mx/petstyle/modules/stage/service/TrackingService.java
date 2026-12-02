@@ -1,0 +1,177 @@
+package mx.petstyle.modules.stage.service;
+
+import mx.petstyle.kernel.ApiException;
+import mx.petstyle.modules.reservation.model.Reservation;
+import mx.petstyle.modules.reservation.model.ReservationStatus;
+import mx.petstyle.modules.reservation.repository.ReservationRepository;
+import mx.petstyle.modules.stage.model.ReservationStage;
+import mx.petstyle.modules.stage.model.StageStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Orquesta el flujo de etapas de una reservacion (RN-04). Crea las 4
+ * etapas estandar al hacer check-in, avanza en orden y marca el status
+ * del Reservation en sincronia (PENDIENTE → EN_CURSO → LISTA → ENTREGADA).
+ */
+@Service
+public class TrackingService {
+
+    public static final List<String> DEFAULT_STAGES = List.of(
+            "Recepcion",
+            "Bano",
+            "Corte y Secado",
+            "Listo para entrega"
+    );
+
+    private final ReservationRepository reservationRepository;
+
+    public TrackingService(ReservationRepository reservationRepository) {
+        this.reservationRepository = reservationRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Reservation> boardForDay(LocalDate date) {
+        LocalDateTime dayStart = date.atStartOfDay();
+        LocalDateTime dayEnd = date.plusDays(1).atStartOfDay();
+        return reservationRepository.findForTrackingBoard(dayStart, dayEnd);
+    }
+
+    @Transactional
+    public Reservation checkIn(Long reservationId) {
+        Reservation res = loadForTracking(reservationId);
+        if (res.getStatus() == ReservationStatus.ENTREGADA
+                || res.getStatus() == ReservationStatus.CANCELADA
+                || res.getStatus() == ReservationStatus.NO_SHOW) {
+            throw ApiException.badRequest(
+                    "No se puede registrar ingreso con status " + res.getStatus());
+        }
+        if (res.getStages().isEmpty()) {
+            createDefaultStages(res);
+        }
+        // La primera etapa pasa a EN_CURSO si no habia nada en marcha ya.
+        ReservationStage first = res.getStages().get(0);
+        if (first.getStatus() == StageStatus.PENDIENTE) {
+            first.setStatus(StageStatus.EN_CURSO);
+            first.setStartedAt(LocalDateTime.now());
+        }
+        res.setStatus(ReservationStatus.EN_CURSO);
+        return reservationRepository.save(res);
+    }
+
+    @Transactional
+    public Reservation advance(Long reservationId) {
+        Reservation res = loadForTracking(reservationId);
+        if (res.getStages().isEmpty()) {
+            throw ApiException.badRequest(
+                    "La reservacion no tiene etapas. Haz check-in primero.");
+        }
+        List<ReservationStage> stages = sortedStages(res);
+        ReservationStage current = stages.stream()
+                .filter(s -> s.getStatus() == StageStatus.EN_CURSO)
+                .findFirst()
+                .orElseThrow(() -> ApiException.badRequest(
+                        "No hay etapa en curso para avanzar"));
+        current.setStatus(StageStatus.LISTO);
+        current.setCompletedAt(LocalDateTime.now());
+
+        int nextIdx = stages.indexOf(current) + 1;
+        if (nextIdx < stages.size()) {
+            ReservationStage next = stages.get(nextIdx);
+            next.setStatus(StageStatus.EN_CURSO);
+            next.setStartedAt(LocalDateTime.now());
+        } else {
+            // La ultima etapa quedo lista -> la reservacion esta lista para entrega.
+            res.setStatus(ReservationStatus.LISTA);
+        }
+        return reservationRepository.save(res);
+    }
+
+    @Transactional
+    public Reservation notifyTutor(Long reservationId) {
+        Reservation res = loadForTracking(reservationId);
+        // RN-06: solo se notifica cuando la reservacion esta LISTA.
+        if (res.getStatus() != ReservationStatus.LISTA) {
+            throw ApiException.badRequest(
+                    "Solo se puede avisar al tutor cuando la reservacion esta LISTA");
+        }
+        res.setNotifiedAt(LocalDateTime.now());
+        return reservationRepository.save(res);
+    }
+
+    @Transactional
+    public int notifyAllReady(LocalDate date) {
+        LocalDateTime dayStart = date.atStartOfDay();
+        LocalDateTime dayEnd = date.plusDays(1).atStartOfDay();
+        List<Reservation> ready = reservationRepository.findByStatusForDay(
+                ReservationStatus.LISTA, dayStart, dayEnd);
+        LocalDateTime now = LocalDateTime.now();
+        int count = 0;
+        for (Reservation r : ready) {
+            if (r.getNotifiedAt() == null) {
+                r.setNotifiedAt(now);
+                reservationRepository.save(r);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @Transactional
+    public Reservation deliver(Long reservationId) {
+        Reservation res = loadForTracking(reservationId);
+        if (res.getStatus() != ReservationStatus.LISTA) {
+            throw ApiException.badRequest(
+                    "La reservacion debe estar LISTA para marcarse como entregada");
+        }
+        res.setStatus(ReservationStatus.ENTREGADA);
+        return reservationRepository.save(res);
+    }
+
+    @Transactional
+    public Reservation updateStageNotes(Long stageId, String notes) {
+        // Simple patch de notas de una etapa: lo usa la pagina de detalle (RF-TRD-06).
+        var stage = reservationRepository.findStageById(stageId)
+                .orElseThrow(() -> ApiException.notFound("Etapa no encontrada: " + stageId));
+        stage.setNotes(notes);
+        return reservationRepository.save(stage.getReservation());
+    }
+
+    private Reservation loadForTracking(Long id) {
+        return reservationRepository.findByIdForTracking(id)
+                .orElseThrow(() -> ApiException.notFound("Reservacion no encontrada: " + id));
+    }
+
+    private void createDefaultStages(Reservation res) {
+        // Distribuye el tiempo planeado equitativamente entre inicio y fin.
+        LocalDateTime start = res.getStartAt();
+        LocalDateTime end = res.getEndAt();
+        long totalMin = java.time.Duration.between(start, end).toMinutes();
+        long slice = Math.max(1, totalMin / DEFAULT_STAGES.size());
+
+        List<ReservationStage> stages = new ArrayList<>();
+        for (int i = 0; i < DEFAULT_STAGES.size(); i++) {
+            ReservationStage s = new ReservationStage();
+            s.setReservation(res);
+            s.setPosition(i + 1);
+            s.setName(DEFAULT_STAGES.get(i));
+            s.setStatus(StageStatus.PENDIENTE);
+            s.setPlannedAt(start.plusMinutes(slice * i));
+            stages.add(s);
+        }
+        res.getStages().clear();
+        res.getStages().addAll(stages);
+    }
+
+    private List<ReservationStage> sortedStages(Reservation res) {
+        List<ReservationStage> list = new ArrayList<>(res.getStages());
+        list.sort(Comparator.comparingInt(ReservationStage::getPosition));
+        return list;
+    }
+}
