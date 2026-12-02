@@ -10,8 +10,14 @@ import { TrackingBoardPage } from '@/features/tracking/pages/TrackingBoardPage';
 import { TrackingDetailPage } from '@/features/tracking/pages/TrackingDetailPage';
 import { ClientsPage } from '@/features/clients/pages/ClientsPage';
 
-export const router = createBrowserRouter([
-  { path: '/login', element: <LoginPage /> },
+// import.meta.env.BASE_URL refleja el `base` de vite.config.ts (p. ej.
+// "/petstyle-test/"). Lo pasamos como basename sin la barra final para que
+// react-router prefije todas las rutas al desplegar bajo un sub-path.
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
+
+export const router = createBrowserRouter(
+  [
+    { path: '/login', element: <LoginPage /> },
   {
     element: <ProtectedRoute />,
     children: [
@@ -30,4 +36,6 @@ export const router = createBrowserRouter([
       },
     ],
   },
-]);
+  ],
+  { basename: BASE },
+);

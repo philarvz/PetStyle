@@ -8,8 +8,12 @@ RUN npm ci
 
 COPY . .
 
-# Sin build-args de URL: la API base se inyecta en runtime como env var del
-# contenedor (PETSTYLE_API_URL) para que la misma imagen sirva test y prod.
+# La API base URL se inyecta en runtime (ver 20-petstyle-env.sh en la etapa
+# runtime). En cambio, el prefijo de ruta publica (base) de Vite es build-time:
+# se incrusta en los imports del bundle, por eso sigue siendo build-arg.
+ARG VITE_BASE_PATH=/
+ENV VITE_BASE_PATH=$VITE_BASE_PATH
+
 RUN npm run build
 
 
