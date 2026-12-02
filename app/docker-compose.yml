@@ -25,6 +25,11 @@ services:
     image: petstyle-frontend:${ENV_IMAGE_TAG}
     build:
       context: ./client
+      args:
+        # Prefijo de ruta publica, horneado en el bundle (Vite base). Alimentado
+        # por VITE_BASE_PATH del .env por ambiente (test /petstyle-test/, prod
+        # /petstyle-prod/). Default '/' para builds sin ambiente.
+        VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
     container_name: ${ENV_STACK_NAME}-cliente
     environment:
       # Inyectada en runtime por el entrypoint del nginx a window.__PETSTYLE_ENV__.
