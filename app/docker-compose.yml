@@ -3,7 +3,7 @@ services:
     image: backend:v1.0
     build:
       context: ./service
-    container_name: petstyle-servicios
+    container_name: petstyle-service
     environment:
       DC_SERVER_PORT: ${ENV_SERVER_PORT}
       DC_DB_HOST: ${ENV_DB_HOST}
@@ -19,18 +19,18 @@ services:
     ports:
       - "8089:8080"
     networks:
-      - petstyle-net
+      - petuniverse-net
 
   petstyle-frontend:
-    image: frontend:v1.0
+    image: petstyle-frontend:v1.0
     build:
       context: ./client
       args:
         VITE_API_URL: ${ENV_CLIENT_API_URL}
-    container_name: petstyle-cliente
+    container_name: petstyle-client
     ports:
       - "5173:80"
 
 networks:
-  petstyle-net:
+  petuniverse-net:
     external: true
