@@ -3,6 +3,8 @@ package mx.petstyle.modules.reservation.dto;
 import mx.petstyle.modules.reservation.model.Reservation;
 import mx.petstyle.modules.reservation.model.ReservationBaseKind;
 import mx.petstyle.modules.reservation.model.ReservationStatus;
+import mx.petstyle.modules.stage.dto.StageDTO;
+import mx.petstyle.modules.stage.model.StageStatus;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -30,7 +32,11 @@ public record ReservationDTO(
         Integer totalCents,
         Integer totalDurationMin,
         String notes,
-        List<ReservationAddonDTO> addons
+        List<ReservationAddonDTO> addons,
+        List<StageDTO> stages,
+        StageDTO currentStage,
+        Integer progressPct,
+        LocalDateTime notifiedAt
 ) {
     public static ReservationDTO from(Reservation r) {
         var baseName = r.getBaseKind() == ReservationBaseKind.PACKAGE
@@ -45,7 +51,30 @@ public record ReservationDTO(
         var baseDuration = r.getBaseKind() == ReservationBaseKind.PACKAGE
                 ? r.getBasePackage().getDurationMin()
                 : r.getBaseService().getDurationMin();
-        int addonMin = r.getAddons().stream().mapToInt(a -> a.getDurationMin()).sum();
+        // Las colecciones pueden venir no-inicializadas segun el fetch del query
+        // (p. ej. el tablero carga stages pero no addons). Fuera del tx la carga
+        // perezosa falla, asi que tratamos la ausencia como lista vacia.
+        boolean addonsLoaded = org.hibernate.Hibernate.isInitialized(r.getAddons());
+        var addonModels = addonsLoaded
+                ? r.getAddons()
+                : java.util.List.<mx.petstyle.modules.reservation.model.ReservationAddon>of();
+        int addonMin = addonModels.stream().mapToInt(a -> a.getDurationMin()).sum();
+
+        boolean stagesLoaded = org.hibernate.Hibernate.isInitialized(r.getStages());
+        var stageModels = stagesLoaded ? r.getStages() : java.util.List.<mx.petstyle.modules.stage.model.ReservationStage>of();
+        var stages = stageModels.stream().map(StageDTO::from).toList();
+
+        StageDTO current = stageModels.stream()
+                .filter(s -> s.getStatus() == StageStatus.EN_CURSO)
+                .findFirst()
+                .map(StageDTO::from)
+                .orElse(null);
+
+        Integer progress = null;
+        if (!stageModels.isEmpty()) {
+            long done = stageModels.stream().filter(s -> s.getStatus() == StageStatus.LISTO).count();
+            progress = (int) Math.round(100.0 * done / stageModels.size());
+        }
 
         return new ReservationDTO(
                 r.getId(),
@@ -70,7 +99,11 @@ public record ReservationDTO(
                 r.getTotalCents(),
                 baseDuration + addonMin,
                 r.getNotes(),
-                r.getAddons().stream().map(ReservationAddonDTO::from).toList()
+                addonModels.stream().map(ReservationAddonDTO::from).toList(),
+                stages,
+                current,
+                progress,
+                r.getNotifiedAt()
         );
     }
 }

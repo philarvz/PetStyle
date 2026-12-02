@@ -17,6 +17,19 @@ export type ReservationAddon = {
   durationMin: number;
 };
 
+export type ReservationStageStatus = 'PENDIENTE' | 'EN_CURSO' | 'LISTO';
+
+export type ReservationStage = {
+  id: number;
+  position: number;
+  name: string;
+  status: ReservationStageStatus;
+  plannedAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  notes: string | null;
+};
+
 export type Reservation = {
   id: number;
   code: string;
@@ -41,6 +54,10 @@ export type Reservation = {
   totalDurationMin: number;
   notes: string | null;
   addons: ReservationAddon[];
+  stages: ReservationStage[];
+  currentStage: ReservationStage | null;
+  progressPct: number | null;
+  notifiedAt: string | null;
 };
 
 export type Stylist = {

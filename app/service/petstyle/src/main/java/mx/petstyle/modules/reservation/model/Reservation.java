@@ -17,6 +17,7 @@ import jakarta.persistence.Table;
 import mx.petstyle.modules.catalog.model.CatalogPackage;
 import mx.petstyle.modules.catalog.model.CatalogService;
 import mx.petstyle.modules.pet.model.Pet;
+import mx.petstyle.modules.stage.model.ReservationStage;
 import mx.petstyle.modules.station.model.Station;
 import mx.petstyle.modules.stylist.model.Stylist;
 import org.springframework.data.annotation.CreatedDate;
@@ -89,6 +90,13 @@ public class Reservation {
     @OneToMany(mappedBy = "reservation", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ReservationAddon> addons = new ArrayList<>();
 
+    @OneToMany(mappedBy = "reservation", cascade = CascadeType.ALL, orphanRemoval = true)
+    @jakarta.persistence.OrderBy("position ASC")
+    private List<ReservationStage> stages = new ArrayList<>();
+
+    @Column(name = "notified_at")
+    private LocalDateTime notifiedAt;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -138,6 +146,12 @@ public class Reservation {
 
     public List<ReservationAddon> getAddons() { return addons; }
     public void setAddons(List<ReservationAddon> addons) { this.addons = addons; }
+
+    public List<ReservationStage> getStages() { return stages; }
+    public void setStages(List<ReservationStage> stages) { this.stages = stages; }
+
+    public LocalDateTime getNotifiedAt() { return notifiedAt; }
+    public void setNotifiedAt(LocalDateTime notifiedAt) { this.notifiedAt = notifiedAt; }
 
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
