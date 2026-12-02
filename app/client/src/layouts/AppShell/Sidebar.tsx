@@ -18,18 +18,26 @@ import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import TimelineRoundedIcon from '@mui/icons-material/TimelineRounded';
 import PeopleRoundedIcon from '@mui/icons-material/PeopleRounded';
 import { NavLink, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { palette } from '@/theme';
+import { REALTIME_POLL_INTERVAL_MS } from '@/api/queryClient';
+import { getPendingCount } from '@/features/reservations/api';
 
 type Item = {
   to: string;
   label: string;
   icon: React.ReactNode;
-  badge?: number;
+  badgeKey?: 'reservations-pending';
 };
 
 const items: Item[] = [
   { to: '/', label: 'Resumen del día', icon: <DashboardRoundedIcon /> },
-  { to: '/reservaciones', label: 'Reservaciones', icon: <EventRoundedIcon />, badge: 4 },
+  {
+    to: '/reservaciones',
+    label: 'Reservaciones',
+    icon: <EventRoundedIcon />,
+    badgeKey: 'reservations-pending',
+  },
   { to: '/servicios', label: 'Servicios', icon: <SpaRoundedIcon /> },
   { to: '/paquetes', label: 'Paquetes', icon: <Inventory2RoundedIcon /> },
   { to: '/seguimiento', label: 'Seguimiento', icon: <TimelineRoundedIcon /> },
@@ -38,6 +46,12 @@ const items: Item[] = [
 
 export function Sidebar() {
   const { pathname } = useLocation();
+
+  const pendingQuery = useQuery({
+    queryKey: ['reservations', 'pending-count'],
+    queryFn: getPendingCount,
+    refetchInterval: REALTIME_POLL_INTERVAL_MS,
+  });
 
   return (
     <Box
@@ -71,6 +85,8 @@ export function Sidebar() {
         {items.map((item) => {
           const active =
             item.to === '/' ? pathname === '/' : pathname.startsWith(item.to);
+          const badgeValue =
+            item.badgeKey === 'reservations-pending' ? pendingQuery.data ?? 0 : 0;
           return (
             <ListItemButton
               key={item.to}
@@ -80,9 +96,9 @@ export function Sidebar() {
             >
               <ListItemIcon sx={{ minWidth: 36, color: 'inherit' }}>{item.icon}</ListItemIcon>
               <ListItemText primary={item.label} />
-              {item.badge ? (
+              {badgeValue > 0 ? (
                 <Badge
-                  badgeContent={item.badge}
+                  badgeContent={badgeValue}
                   sx={{
                     '& .MuiBadge-badge': {
                       bgcolor: palette.secondary,
