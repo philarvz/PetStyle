@@ -6,6 +6,11 @@ export type SaveStylistPayload = {
   photoUrl?: string | null;
   userId?: number | null;
   active?: boolean;
+  account?: {
+    email?: string;
+    password?: string;
+    role?: 'ESTILISTA' | 'ESTILISTA_LIDER' | 'RECEPCION';
+  };
 };
 
 export async function listStylists(onlyActive = false): Promise<Stylist[]> {

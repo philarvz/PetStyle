@@ -31,7 +31,7 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse> login(@Valid @RequestBody LoginRequest body) {
         LoginResponse data = authService.login(body);
-        return ResponseEntity.ok(ApiResponse.ok("Inicio de sesion exitoso", data));
+        return ResponseEntity.ok(ApiResponse.ok("Inicio de sesión exitoso", data));
     }
 
     @GetMapping("/me")
