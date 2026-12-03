@@ -10,12 +10,12 @@ type Props = {
   label: string;
   reservations: Reservation[];
   highlight?: boolean;
-  onOpen: (code: string) => void;
+  onOpen: (id: number) => void;
 };
 
 const COLUMN_ACCENT: Record<string, { dot: string; bg: string }> = {
   Recepcion: { dot: palette.pink, bg: palette.pinkContainer },
-  Bano: { dot: palette.tertiary, bg: palette.tertiaryContainer },
+  'Baño': { dot: palette.tertiary, bg: palette.tertiaryContainer },
   'Corte y Secado': { dot: palette.primary, bg: palette.primaryContainer },
   'Listo para entrega': { dot: palette.secondary, bg: palette.secondaryContainer },
 };

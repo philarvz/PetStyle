@@ -37,6 +37,7 @@ import {
 } from '../api';
 import { BOARD_COLUMNS, type BoardColumnKey } from '../types';
 import { TrackingColumn } from '../components/TrackingColumn';
+import { encodeTrackingSlug } from '../lib/slug';
 import type { Reservation } from '@/features/reservations/types';
 
 function todayIso(): string {
@@ -149,7 +150,7 @@ export function TrackingBoardPage() {
   const byColumn = useMemo(() => {
     const map: Record<BoardColumnKey, Reservation[]> = {
       Recepcion: [],
-      Bano: [],
+      'Baño': [],
       'Corte y Secado': [],
       'Listo para entrega': [],
     };
@@ -178,7 +179,7 @@ export function TrackingBoardPage() {
 
     const positions: BoardColumnKey[] = [
       'Recepcion',
-      'Bano',
+      'Baño',
       'Corte y Secado',
       'Listo para entrega',
     ];
@@ -203,7 +204,7 @@ export function TrackingBoardPage() {
     }
   };
 
-  const openDetail = (code: string) => navigate(`/seguimiento/${code}`);
+  const openDetail = (id: number) => navigate(`/seguimiento/${encodeTrackingSlug(id)}`);
 
   // CheckIn rapido para reservaciones aun sin stages (confirmadas por confirmar hoy).
   const needCheckInCount = (boardQuery.data ?? []).filter(

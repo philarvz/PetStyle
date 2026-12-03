@@ -17,18 +17,20 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Orquesta el flujo de etapas de una reservacion (RN-04). Crea las 4
- * etapas estandar al hacer check-in, avanza en orden y marca el status
- * del Reservation en sincronia (PENDIENTE → EN_CURSO → LISTA → ENTREGADA).
+ * Orquesta el flujo de etapas de una reservacion (RN-04). Crea las 3
+ * etapas estandar al hacer check-in (Recepcion → Baño → Corte y Secado),
+ * avanza en orden y marca el status del Reservation en sincronia
+ * (PENDIENTE → EN_CURSO → LISTA → ENTREGADA). Cuando se cierra la ultima
+ * etapa, el reservation pasa a LISTA y aparece en la columna final del
+ * kanban "Listo para entrega" (que no es una etapa de trabajo).
  */
 @Service
 public class TrackingService {
 
     public static final List<String> DEFAULT_STAGES = List.of(
             "Recepcion",
-            "Bano",
-            "Corte y Secado",
-            "Listo para entrega"
+            "Baño",
+            "Corte y Secado"
     );
 
     private final ReservationRepository reservationRepository;
