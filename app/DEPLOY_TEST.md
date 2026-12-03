@@ -1,3 +1,5 @@
+> **Nota:** documento historico del primer despliegue de prueba. La guia vigente es [DEPLOY.md](DEPLOY.md).
+
 # Deploy PetStyle · rama `test` en EC2 (integrador UTEZ)
 
 Esta guía replica el patrón de `pmng`: **un solo clone del repo + un job de Jenkins con una credencial `.env`** y listo. Cada push a `test` reconstruye y relanza los contenedores.
