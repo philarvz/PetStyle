@@ -48,3 +48,14 @@ export async function setStylistActive(id: number, active: boolean): Promise<Sty
   });
   return data.data;
 }
+
+export async function assignStationStylist(
+  stationId: number,
+  stylistId: number | null,
+): Promise<Station> {
+  const params = stylistId == null ? {} : { value: stylistId };
+  const { data } = await api.patch<{ data: Station }>(`/stations/${stationId}/stylist`, null, {
+    params,
+  });
+  return data.data;
+}
