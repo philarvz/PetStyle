@@ -6,8 +6,10 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   MenuItem,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material';
@@ -33,8 +35,8 @@ export function StylistFormDialog({ open, initial, onClose, onSubmit }: Props) {
   const [name, setName] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [role, setRole] = useState<'ESTILISTA' | 'ESTILISTA_LIDER' | 'RECEPCION'>('ESTILISTA');
+  const [resetPassword, setResetPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -46,58 +48,39 @@ export function StylistFormDialog({ open, initial, onClose, onSubmit }: Props) {
     setName(initial?.name ?? '');
     setPhotoUrl(initial?.photoUrl ?? '');
     setEmail('');
-    setPassword('');
     setRole('ESTILISTA');
+    setResetPassword(false);
     setError(null);
     setSubmitting(false);
   }, [open, initial]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing && email.trim() && password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
-    if (editing && !hasAccount && email.trim() && password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
-    if (editing && hasAccount && password && password.length < 6) {
-      setError('La nueva contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
-
-    setError(null);
-    setSubmitting(true);
-
     const payload: SaveStylistPayload = {
       name: name.trim(),
       photoUrl: photoUrl.trim() || null,
     };
 
-    if (!editing && email.trim()) {
-      payload.account = {
-        email: email.trim(),
-        password,
-        role,
-      };
+    if (!editing) {
+      // Alta: correo obligatorio; password se genera en backend.
+      if (!email.trim()) {
+        setError('El correo es obligatorio: ahí recibirá sus credenciales.');
+        return;
+      }
+      payload.account = { email: email.trim(), role };
     } else if (editing && !hasAccount && email.trim()) {
-      payload.account = {
-        email: email.trim(),
-        password,
-        role,
-      };
-    } else if (editing && hasAccount && password) {
-      payload.account = { password };
+      payload.account = { email: email.trim(), role };
+    } else if (editing && hasAccount && resetPassword) {
+      payload.account = { resetPassword: true };
     }
 
+    setError(null);
+    setSubmitting(true);
     try {
       await onSubmit(payload);
       onClose();
     } catch (ex: any) {
-      setError(
-        ex?.response?.data?.message ?? 'No se pudo guardar. Revisa los datos.',
-      );
+      setError(ex?.response?.data?.message ?? 'No se pudo guardar. Revisa los datos.');
     } finally {
       setSubmitting(false);
     }
@@ -132,7 +115,7 @@ export function StylistFormDialog({ open, initial, onClose, onSubmit }: Props) {
             <Box
               sx={{
                 mt: 1,
-                p: 2,
+                p: 2.5,
                 borderRadius: 2,
                 bgcolor: palette.sidebarBg,
                 border: `1px solid ${palette.sidebarBorder}`,
@@ -152,64 +135,57 @@ export function StylistFormDialog({ open, initial, onClose, onSubmit }: Props) {
               </Typography>
 
               {editing && hasAccount ? (
-                <>
+                <Stack spacing={1.5}>
                   <TextField
                     label="Correo"
                     fullWidth
                     value={initial!.userEmail ?? ''}
                     disabled
                     size="small"
-                    sx={{ mb: 1.5 }}
                   />
-                  <TextField
-                    label="Nueva contraseña (opcional)"
-                    type="password"
-                    fullWidth
-                    size="small"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    helperText="Déjalo en blanco para no cambiarla. Si la cambias, avisa al estilista."
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={resetPassword}
+                        onChange={(_, v) => setResetPassword(v)}
+                        color="primary"
+                      />
+                    }
+                    label="Generar una nueva contraseña y enviársela por correo"
+                    sx={{ color: palette.inkMuted }}
                   />
-                </>
+                </Stack>
               ) : (
-                <>
+                <Stack spacing={1.5}>
                   <TextField
-                    label="Correo (opcional)"
+                    label="Correo"
                     type="email"
+                    required={!editing}
                     fullWidth
                     size="small"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    helperText="Si lo capturas, se creará la cuenta con la que iniciará sesión."
-                    sx={{ mb: 1.5 }}
+                    helperText="Recibirá un correo con sus credenciales de acceso. Al entrar por primera vez deberá cambiar la contraseña."
                   />
-                  <Stack direction="row" spacing={1.5}>
-                    <TextField
-                      label="Contraseña"
-                      type="password"
-                      size="small"
-                      fullWidth
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      disabled={!email.trim()}
-                    />
-                    <TextField
-                      select
-                      label="Rol"
-                      size="small"
-                      fullWidth
-                      value={role}
-                      onChange={(e) => setRole(e.target.value as 'ESTILISTA' | 'ESTILISTA_LIDER' | 'RECEPCION')}
-                      disabled={!email.trim()}
-                    >
-                      {ROLES.map((r) => (
-                        <MenuItem key={r.value} value={r.value}>
-                          {r.label}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-                  </Stack>
-                </>
+                  <TextField
+                    select
+                    label="Rol en el sistema"
+                    size="small"
+                    fullWidth
+                    value={role}
+                    onChange={(e) =>
+                      setRole(
+                        e.target.value as 'ESTILISTA' | 'ESTILISTA_LIDER' | 'RECEPCION',
+                      )
+                    }
+                  >
+                    {ROLES.map((r) => (
+                      <MenuItem key={r.value} value={r.value}>
+                        {r.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Stack>
               )}
             </Box>
           </Stack>

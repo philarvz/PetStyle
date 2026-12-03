@@ -14,8 +14,8 @@ public record SaveStylistRequest(
 ) {
     public record Account(
             @Email @Size(max = 160) String email,
-            @Size(min = 6, max = 120) String password,
-            Role role
+            Role role,
+            Boolean resetPassword
     ) {
     }
 }

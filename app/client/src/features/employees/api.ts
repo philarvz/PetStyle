@@ -8,9 +8,14 @@ export type SaveStylistPayload = {
   active?: boolean;
   account?: {
     email?: string;
-    password?: string;
     role?: 'ESTILISTA' | 'ESTILISTA_LIDER' | 'RECEPCION';
+    resetPassword?: boolean;
   };
+};
+
+export type StylistSavedResponse = {
+  stylist: Stylist;
+  temporaryPassword: string | null;
 };
 
 export async function listStylists(onlyActive = false): Promise<Stylist[]> {
@@ -27,13 +32,13 @@ export async function listStations(onlyActive = false): Promise<Station[]> {
   return data.data;
 }
 
-export async function createStylist(payload: SaveStylistPayload): Promise<Stylist> {
-  const { data } = await api.post<{ data: Stylist }>('/stylists', payload);
+export async function createStylist(payload: SaveStylistPayload): Promise<StylistSavedResponse> {
+  const { data } = await api.post<{ data: StylistSavedResponse }>('/stylists', payload);
   return data.data;
 }
 
-export async function updateStylist(id: number, payload: SaveStylistPayload): Promise<Stylist> {
-  const { data } = await api.put<{ data: Stylist }>(`/stylists/${id}`, payload);
+export async function updateStylist(id: number, payload: SaveStylistPayload): Promise<StylistSavedResponse> {
+  const { data } = await api.put<{ data: StylistSavedResponse }>(`/stylists/${id}`, payload);
   return data.data;
 }
 

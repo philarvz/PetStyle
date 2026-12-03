@@ -12,9 +12,18 @@ public record UserDTO(
         String email,
         Role role,
         String avatarUrl,
-        boolean active
+        boolean active,
+        boolean mustChangePassword
 ) {
     public static UserDTO from(User u) {
-        return new UserDTO(u.getId(), u.getName(), u.getEmail(), u.getRole(), u.getAvatarUrl(), u.isActive());
+        return new UserDTO(
+                u.getId(),
+                u.getName(),
+                u.getEmail(),
+                u.getRole(),
+                u.getAvatarUrl(),
+                u.isActive(),
+                u.isMustChangePassword()
+        );
     }
 }

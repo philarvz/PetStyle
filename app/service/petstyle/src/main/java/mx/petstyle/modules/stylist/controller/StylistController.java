@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import mx.petstyle.kernel.ApiResponse;
 import mx.petstyle.modules.stylist.dto.SaveStylistRequest;
 import mx.petstyle.modules.stylist.dto.StylistDTO;
+import mx.petstyle.modules.stylist.dto.StylistSavedResponse;
 import mx.petstyle.modules.stylist.service.StylistService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -43,17 +44,23 @@ public class StylistController {
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse> create(@Valid @RequestBody SaveStylistRequest body) {
-        var created = service.create(body);
+        var result = service.create(body);
+        var payload = new StylistSavedResponse(
+                StylistDTO.from(result.stylist()),
+                result.temporaryPassword());
         return ResponseEntity.status(201)
-                .body(ApiResponse.created("Estilista creado", StylistDTO.from(created)));
+                .body(ApiResponse.created("Estilista creado", payload));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse> update(@PathVariable Long id,
                                               @Valid @RequestBody SaveStylistRequest body) {
-        var updated = service.update(id, body);
-        return ResponseEntity.ok(ApiResponse.ok("Estilista actualizado", StylistDTO.from(updated)));
+        var result = service.update(id, body);
+        var payload = new StylistSavedResponse(
+                StylistDTO.from(result.stylist()),
+                result.temporaryPassword());
+        return ResponseEntity.ok(ApiResponse.ok("Estilista actualizado", payload));
     }
 
     @PatchMapping("/{id}/active")
