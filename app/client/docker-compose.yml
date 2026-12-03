@@ -1,0 +1,25 @@
+# Front de PetStyle (React + Vite servido por nginx). Sin puertos en el host:
+# el proxy inverso lo alcanza por nombre de contenedor en environment_default.
+services:
+  petstyle-front:
+    image: petstyle-front:${ENV_STAGE:?ENV_STAGE requerido}
+    build:
+      context: .
+      args:
+        # Prefijo publico de Vite (build-time). Cada ambiente vive en su propio host, asi que es "/".
+        VITE_BASE_PATH: /
+    container_name: petstyle-front-${ENV_STAGE:?ENV_STAGE requerido}
+    restart: unless-stopped
+    environment:
+      # Inyectada en runtime por docker-entrypoint.d/20-petstyle-env.sh en window.__PETSTYLE_ENV__
+      PETSTYLE_API_URL: ${ENV_CLIENT_API_URL:?}
+    expose:
+      - "80"
+    mem_limit: 64m
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    name: environment_default
+    external: true

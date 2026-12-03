@@ -1,0 +1,5 @@
+# Solo prod: publica el unico puerto 3306 permitido en la EC2 (clausula [4]).
+services:
+  petstyle-db:
+    ports:
+      - "3306:3306"
