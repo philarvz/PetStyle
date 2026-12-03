@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router-dom';
 import { AxiosError } from 'axios';
 import { palette } from '@/theme';
 import { useAuth } from '@/auth/AuthContext';
+import { SessionExpiredGuard } from '@/auth/SessionExpiredGuard';
 import { changePassword } from './api';
 
 export function FirstTimePasswordChangePage() {
@@ -205,6 +206,7 @@ export function FirstTimePasswordChangePage() {
           </Stack>
         </form>
       </Box>
+      <SessionExpiredGuard />
     </Box>
   );
 }

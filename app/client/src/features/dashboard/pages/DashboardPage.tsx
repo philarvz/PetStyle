@@ -51,7 +51,9 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const perms = usePermissions();
-  const [date, setDate] = useState<string>(todayIso());
+  const today = todayIso();
+  const [date, setDate] = useState<string>(today);
+  const atOrPastToday = date >= today;
 
   const summaryQuery = useQuery({
     queryKey: ['dashboard-summary', date],
@@ -94,10 +96,18 @@ export function DashboardPage() {
               type="date"
               size="small"
               value={date}
-              onChange={(e) => setDate(e.target.value || todayIso())}
+              onChange={(e) => {
+                const v = e.target.value || today;
+                setDate(v > today ? today : v);
+              }}
+              inputProps={{ max: today }}
               sx={{ minWidth: 160 }}
             />
-            <IconButton size="small" onClick={() => setDate((d) => shiftIso(d, 1))}>
+            <IconButton
+              size="small"
+              disabled={atOrPastToday}
+              onClick={() => setDate((d) => shiftIso(d, 1))}
+            >
               <ChevronRightRoundedIcon />
             </IconButton>
           </Stack>

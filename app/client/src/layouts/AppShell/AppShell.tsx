@@ -2,6 +2,7 @@ import { Box } from '@mui/material';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { SessionExpiredGuard } from '@/auth/SessionExpiredGuard';
 
 export function AppShell() {
   return (
@@ -30,6 +31,7 @@ export function AppShell() {
           <Outlet />
         </Box>
       </Box>
+      <SessionExpiredGuard />
     </Box>
   );
 }

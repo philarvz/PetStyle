@@ -46,8 +46,9 @@ export function StationAssignments({ stations, stylists, onError }: Props) {
         </Typography>
       </Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Define qué miembro del equipo atiende por defecto cada estación. Puedes dejar una estación
-        sin titular si está disponible para quien agende.
+        Cada estación tiene una silla de corte, por lo que atiende un estilista a la vez. Aquí
+        defines quién la ocupa por defecto; al agendar una cita se puede cambiar a cualquier otro
+        miembro del equipo.
       </Typography>
 
       <Box
@@ -81,7 +82,8 @@ export function StationAssignments({ stations, stylists, onError }: Props) {
                   select
                   fullWidth
                   size="small"
-                  label="Titular"
+                  label="Estilista por defecto"
+                  helperText="Se puede reasignar cita por cita"
                   value={s.defaultStylist?.id ?? ''}
                   onChange={(e) =>
                     assign.mutate({
