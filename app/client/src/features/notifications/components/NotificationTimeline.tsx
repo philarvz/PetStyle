@@ -14,6 +14,10 @@ import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import { useQuery } from '@tanstack/react-query';
 import { REALTIME_POLL_INTERVAL_MS } from '@/api/queryClient';
 import { palette } from '@/theme';
+import {
+  NOTIFICATION_CHANNEL_LABEL,
+  NOTIFICATION_STATUS_LABEL,
+} from '@/i18n/es';
 import { listNotifications } from '../api';
 import type { NotificationChannel, NotificationStatus } from '../types';
 
@@ -21,15 +25,15 @@ type Props = {
   reservationId: number;
 };
 
-const CHANNEL_META: Record<NotificationChannel, { label: string; Icon: typeof EmailRoundedIcon }> = {
-  EMAIL: { label: 'Correo', Icon: EmailRoundedIcon },
-  WHATSAPP: { label: 'WhatsApp', Icon: WhatsAppIcon },
+const CHANNEL_ICON: Record<NotificationChannel, typeof EmailRoundedIcon> = {
+  EMAIL: EmailRoundedIcon,
+  WHATSAPP: WhatsAppIcon,
 };
 
-const STATUS_META: Record<NotificationStatus, { label: string; bg: string }> = {
-  SENT: { label: 'Enviado', bg: palette.tertiaryContainer },
-  FAILED: { label: 'Fallo', bg: palette.primaryContainer },
-  SKIPPED: { label: 'Sin canal', bg: palette.surfaceContainer },
+const STATUS_BG: Record<NotificationStatus, string> = {
+  SENT: palette.tertiaryContainer,
+  FAILED: palette.primaryContainer,
+  SKIPPED: palette.surfaceContainer,
 };
 
 function formatDateTime(iso: string): string {
@@ -64,14 +68,13 @@ export function NotificationTimeline({ reservationId }: Props) {
           <Alert severity="error">No se pudo cargar el historial de avisos.</Alert>
         ) : query.data.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
-            Aun no se ha notificado al tutor. El aviso se registra cuando la reservacion
-            esta lista y se pulsa &quot;Notificar al tutor&quot;.
+            Aún no se ha notificado al tutor. El aviso se registra cuando la reservación
+            está lista y se pulsa &quot;Notificar al tutor&quot;.
           </Typography>
         ) : (
           <Stack divider={<Divider flexItem />} spacing={1.5}>
             {query.data.map((n) => {
-              const ch = CHANNEL_META[n.channel];
-              const st = STATUS_META[n.status];
+              const Icon = CHANNEL_ICON[n.channel];
               return (
                 <Stack key={n.id} direction="row" spacing={1.5} alignItems="flex-start">
                   <Box
@@ -87,17 +90,21 @@ export function NotificationTimeline({ reservationId }: Props) {
                       flexShrink: 0,
                     }}
                   >
-                    <ch.Icon fontSize="small" />
+                    <Icon fontSize="small" />
                   </Box>
                   <Stack sx={{ flex: 1 }} spacing={0.5}>
                     <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {ch.label}
+                        {NOTIFICATION_CHANNEL_LABEL[n.channel]}
                       </Typography>
                       <Chip
                         size="small"
-                        label={st.label}
-                        sx={{ backgroundColor: st.bg, color: palette.ink, fontWeight: 600 }}
+                        label={NOTIFICATION_STATUS_LABEL[n.status]}
+                        sx={{
+                          backgroundColor: STATUS_BG[n.status],
+                          color: palette.ink,
+                          fontWeight: 600,
+                        }}
                       />
                       <Typography variant="caption" color="text.secondary">
                         {formatDateTime(n.sentAt)}

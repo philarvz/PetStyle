@@ -17,6 +17,7 @@ import {
 import { useMemo, useState } from 'react';
 import { palette } from '@/theme';
 import type { ReservationStatus } from '@/features/reservations/types';
+import { RESERVATION_STATUS_LABEL } from '@/i18n/es';
 import type { DashboardReservationRow } from '../types';
 
 type Props = {
@@ -32,14 +33,14 @@ const TABS: { key: TabKey; label: string; match: (status: ReservationStatus) => 
   { key: 'pending', label: 'Pendientes', match: (s) => s === 'PENDIENTE' || s === 'CONFIRMADA' },
 ];
 
-const STATUS_STYLES: Record<ReservationStatus, { label: string; bg: string }> = {
-  PENDIENTE: { label: 'Pendiente', bg: palette.surfaceContainer },
-  CONFIRMADA: { label: 'Confirmada', bg: palette.secondaryContainer },
-  EN_CURSO: { label: 'En curso', bg: palette.lavenderContainer },
-  LISTA: { label: 'Lista', bg: palette.tertiaryContainer },
-  ENTREGADA: { label: 'Entregada', bg: palette.primaryContainer },
-  CANCELADA: { label: 'Cancelada', bg: palette.sidebarBorder },
-  NO_SHOW: { label: 'No asistio', bg: palette.sidebarBorder },
+const STATUS_BG: Record<ReservationStatus, string> = {
+  PENDIENTE: palette.surfaceContainer,
+  CONFIRMADA: palette.secondaryContainer,
+  EN_CURSO: palette.lavenderContainer,
+  LISTA: palette.tertiaryContainer,
+  ENTREGADA: palette.primaryContainer,
+  CANCELADA: palette.sidebarBorder,
+  NO_SHOW: palette.sidebarBorder,
 };
 
 function formatTime(iso: string): string {
@@ -59,7 +60,7 @@ export function TrackingTable({ rows }: Props) {
     <Card>
       <CardContent sx={{ p: 0 }}>
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 2.5, pt: 2 }}>
-          <Typography variant="h6">Seguimiento del dia</Typography>
+          <Typography variant="h6">Seguimiento del día</Typography>
           <Typography variant="caption" color="text.secondary">
             {filtered.length} de {rows.length}
           </Typography>
@@ -86,9 +87,9 @@ export function TrackingTable({ rows }: Props) {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>Reservacion</TableCell>
+                <TableCell>Reservación</TableCell>
                 <TableCell>Mascota</TableCell>
-                <TableCell>Estacion</TableCell>
+                <TableCell>Estación</TableCell>
                 <TableCell>Horario</TableCell>
                 <TableCell>Estado</TableCell>
                 <TableCell sx={{ minWidth: 160 }}>Avance</TableCell>
@@ -96,7 +97,6 @@ export function TrackingTable({ rows }: Props) {
             </TableHead>
             <TableBody>
               {filtered.map((r) => {
-                const style = STATUS_STYLES[r.status];
                 return (
                   <TableRow key={r.id} hover>
                     <TableCell>
@@ -133,8 +133,12 @@ export function TrackingTable({ rows }: Props) {
                     <TableCell>
                       <Chip
                         size="small"
-                        label={style.label}
-                        sx={{ backgroundColor: style.bg, color: palette.ink, fontWeight: 600 }}
+                        label={RESERVATION_STATUS_LABEL[r.status]}
+                        sx={{
+                          backgroundColor: STATUS_BG[r.status],
+                          color: palette.ink,
+                          fontWeight: 600,
+                        }}
                       />
                     </TableCell>
                     <TableCell>
@@ -152,6 +156,7 @@ export function TrackingTable({ rows }: Props) {
                           <Typography variant="caption" color="text.secondary">
                             {r.progressPct}% · {r.currentStageName ?? 'sin etapa activa'}
                           </Typography>
+
                         </Stack>
                       )}
                     </TableCell>
