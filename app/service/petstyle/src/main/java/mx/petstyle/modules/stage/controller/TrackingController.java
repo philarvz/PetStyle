@@ -57,7 +57,7 @@ public class TrackingController {
     @PostMapping("/reservations/{id}/deliver")
     public ResponseEntity<ApiResponse> deliver(@PathVariable Long id) {
         var r = service.deliver(id);
-        return ResponseEntity.ok(ApiResponse.ok("Reservacion entregada", ReservationDTO.from(r)));
+        return ResponseEntity.ok(ApiResponse.ok("Reservación entregada", ReservationDTO.from(r)));
     }
 
     @PostMapping("/notify-ready")

@@ -30,6 +30,6 @@ public class StationController {
 
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse> get(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok("Estacion", StationDTO.from(service.get(id))));
+        return ResponseEntity.ok(ApiResponse.ok("Estación", StationDTO.from(service.get(id))));
     }
 }

@@ -163,9 +163,9 @@ public class ReservationService {
         Pet pet = petRepository.findByIdWithTutor(r.petId())
                 .orElseThrow(() -> ApiException.badRequest("Mascota invalida: " + r.petId()));
         Station station = stationRepository.findById(r.stationId())
-                .orElseThrow(() -> ApiException.badRequest("Estacion invalida: " + r.stationId()));
+                .orElseThrow(() -> ApiException.badRequest("Estación inválida: " + r.stationId()));
         if (!station.isActive()) {
-            throw ApiException.badRequest("La estacion '" + station.getName() + "' no esta activa");
+            throw ApiException.badRequest("La estación '" + station.getName() + "' no está activa");
         }
         Stylist stylist = stylistRepository.findById(r.stylistId())
                 .orElseThrow(() -> ApiException.badRequest("Estilista invalido: " + r.stylistId()));
@@ -232,7 +232,7 @@ public class ReservationService {
         long overlaps = repository.countOverlaps(station.getId(), startAt, endAt, ignoreId);
         if (overlaps > 0) {
             throw ApiException.conflict(
-                    "La estacion '" + station.getName() + "' ya tiene otra cita en ese horario");
+                    "La estación '" + station.getName() + "' ya tiene otra cita en ese horario");
         }
 
         res.setPet(pet);
