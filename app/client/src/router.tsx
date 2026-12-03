@@ -9,6 +9,7 @@ import { PackagesPage } from '@/features/packages/pages/PackagesPage';
 import { TrackingBoardPage } from '@/features/tracking/pages/TrackingBoardPage';
 import { TrackingDetailPage } from '@/features/tracking/pages/TrackingDetailPage';
 import { ClientsPage } from '@/features/clients/pages/ClientsPage';
+import { AuditPage } from '@/features/audit/pages/AuditPage';
 
 // import.meta.env.BASE_URL refleja el `base` de vite.config.ts (p. ej.
 // "/petstyle-test/"). Lo pasamos como basename sin la barra final para que
@@ -31,6 +32,7 @@ export const router = createBrowserRouter(
           { path: '/seguimiento', element: <TrackingBoardPage /> },
           { path: '/seguimiento/:code', element: <TrackingDetailPage /> },
           { path: '/clientes', element: <ClientsPage /> },
+          { path: '/auditoria', element: <AuditPage /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },
