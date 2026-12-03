@@ -102,7 +102,11 @@ const items: Item[] = [
 
 const SIDEBAR_WIDTH = 272;
 
-export function Sidebar() {
+type Props = {
+  onNavigate?: () => void;
+};
+
+export function Sidebar({ onNavigate }: Props = {}) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -130,6 +134,7 @@ export function Sidebar() {
         component={NavLink}
         to={item.to}
         selected={active}
+        onClick={() => onNavigate?.()}
       >
         <ListItemIcon sx={{ minWidth: 36, color: 'inherit' }}>{item.icon}</ListItemIcon>
         <ListItemText
@@ -232,7 +237,10 @@ export function Sidebar() {
       {managerOrDesk ? (
         <Box sx={{ px: 2, pb: 2, pt: 1 }}>
           <ButtonBase
-            onClick={() => navigate('/reservaciones')}
+            onClick={() => {
+              navigate('/reservaciones');
+              onNavigate?.();
+            }}
             sx={{
               width: '100%',
               px: 1.5,
