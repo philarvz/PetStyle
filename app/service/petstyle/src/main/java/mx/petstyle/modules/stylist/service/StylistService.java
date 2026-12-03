@@ -5,7 +5,10 @@ import mx.petstyle.modules.audit.service.AuditService;
 import mx.petstyle.modules.stylist.dto.SaveStylistRequest;
 import mx.petstyle.modules.stylist.model.Stylist;
 import mx.petstyle.modules.stylist.repository.StylistRepository;
+import mx.petstyle.modules.user.model.Role;
+import mx.petstyle.modules.user.model.User;
 import mx.petstyle.modules.user.repository.UserRepository;
+import mx.petstyle.modules.user.service.UserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,13 +19,16 @@ public class StylistService {
 
     private final StylistRepository repository;
     private final UserRepository userRepository;
+    private final UserService userService;
     private final AuditService auditService;
 
     public StylistService(StylistRepository repository,
                           UserRepository userRepository,
+                          UserService userService,
                           AuditService auditService) {
         this.repository = repository;
         this.userRepository = userRepository;
+        this.userService = userService;
         this.auditService = auditService;
     }
 
@@ -41,17 +47,53 @@ public class StylistService {
     @Transactional
     public Stylist create(SaveStylistRequest r) {
         Stylist s = new Stylist();
-        apply(s, r);
+        applyFields(s, r);
+        if (r.account() != null && r.account().email() != null && !r.account().email().isBlank()) {
+            if (r.userId() != null) {
+                throw ApiException.badRequest(
+                        "No puedes vincular una cuenta existente y crear una nueva a la vez.");
+            }
+            User account = userService.createEmployeeAccount(
+                    r.name(),
+                    r.account().email(),
+                    r.account().password(),
+                    r.account().role() != null ? r.account().role() : Role.ESTILISTA);
+            s.setUser(account);
+        }
         Stylist saved = repository.save(s);
         auditService.record("STYLIST_CREATED", "Stylist", saved.getId(),
                 "Estilista creado: " + saved.getName());
+        if (saved.getUser() != null) {
+            auditService.record("EMPLOYEE_ACCOUNT_CREATED", "User", saved.getUser().getId(),
+                    "Cuenta de " + saved.getUser().getEmail()
+                            + " (" + saved.getUser().getRole() + ") para estilista " + saved.getName());
+        }
         return saved;
     }
 
     @Transactional
     public Stylist update(Long id, SaveStylistRequest r) {
         Stylist s = get(id);
-        apply(s, r);
+        applyFields(s, r);
+        if (r.account() != null) {
+            if (s.getUser() == null && r.account().email() != null && !r.account().email().isBlank()) {
+                User account = userService.createEmployeeAccount(
+                        r.name(),
+                        r.account().email(),
+                        r.account().password(),
+                        r.account().role() != null ? r.account().role() : Role.ESTILISTA);
+                s.setUser(account);
+                auditService.record("EMPLOYEE_ACCOUNT_CREATED", "User", account.getId(),
+                        "Cuenta de " + account.getEmail()
+                                + " (" + account.getRole() + ") para estilista " + s.getName());
+            } else if (s.getUser() != null
+                    && r.account().password() != null
+                    && !r.account().password().isBlank()) {
+                userService.resetPassword(s.getUser().getId(), r.account().password());
+                auditService.record("EMPLOYEE_PASSWORD_RESET", "User", s.getUser().getId(),
+                        "Contraseña restablecida para " + s.getUser().getEmail());
+            }
+        }
         Stylist saved = repository.save(s);
         auditService.record("STYLIST_UPDATED", "Stylist", saved.getId(),
                 "Estilista actualizado: " + saved.getName());
@@ -70,15 +112,13 @@ public class StylistService {
         return saved;
     }
 
-    private void apply(Stylist s, SaveStylistRequest r) {
+    private void applyFields(Stylist s, SaveStylistRequest r) {
         s.setName(r.name());
         s.setPhotoUrl(r.photoUrl());
         if (r.active() != null) {
             s.setActive(r.active());
         }
-        if (r.userId() == null) {
-            s.setUser(null);
-        } else {
+        if (r.userId() != null) {
             var user = userRepository.findById(r.userId())
                     .orElseThrow(() -> ApiException.badRequest(
                             "La cuenta de usuario no existe: " + r.userId()));
