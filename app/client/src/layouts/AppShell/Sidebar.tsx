@@ -42,7 +42,7 @@ const FLOOR = ['ESTILISTA'];
 
 const items: Item[] = [
   {
-    to: '/',
+    to: '/inicio',
     label: 'Resumen del día',
     icon: <DashboardRoundedIcon />,
     roles: ['ADMIN', 'ESTILISTA_LIDER', 'ESTILISTA', 'RECEPCION'],
@@ -126,7 +126,7 @@ export function Sidebar({ onNavigate }: Props = {}) {
   const pending = pendingQuery.data ?? 0;
 
   const renderNavItem = (item: Item) => {
-    const active = item.to === '/' ? pathname === '/' : pathname.startsWith(item.to);
+    const active = item.to === '/inicio' ? pathname === '/inicio' : pathname.startsWith(item.to);
     const badgeValue = item.badgeKey === 'reservations-pending' ? pending : 0;
     return (
       <ListItemButton
