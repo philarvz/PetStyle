@@ -31,8 +31,8 @@ export function TrackingColumn({ columnKey, label, reservations, highlight, onOp
     <Box
       ref={setNodeRef}
       sx={{
-        minWidth: 320,
-        flex: '0 0 320px',
+        flex: '1 1 0',
+        minWidth: 0,
         maxHeight: '100%',
         display: 'flex',
         flexDirection: 'column',

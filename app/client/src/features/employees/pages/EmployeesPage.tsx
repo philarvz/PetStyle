@@ -3,8 +3,6 @@ import {
   Avatar,
   Box,
   Button,
-  Card,
-  CardContent,
   Chip,
   CircularProgress,
   IconButton,
@@ -14,11 +12,15 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import {
+  DataGrid,
+  type GridColDef,
+  type GridRenderCellParams,
+} from '@mui/x-data-grid';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded';
 import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
-import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { palette } from '@/theme';
@@ -35,6 +37,12 @@ import {
 import { StylistFormDialog } from '../components/StylistFormDialog';
 import { CredentialsDialog } from '../components/CredentialsDialog';
 import { StationAssignments } from '../components/StationAssignments';
+
+type Row = {
+  id: number;
+  stylist: Stylist;
+  stations: string[];
+};
 
 function initialsOf(name: string): string {
   return name
@@ -113,6 +121,16 @@ export function EmployeesPage() {
   const list = stylistsQuery.data ?? [];
   const activeCount = list.filter((s) => s.active).length;
 
+  const rows: Row[] = useMemo(
+    () =>
+      list.map((s) => ({
+        id: s.id,
+        stylist: s,
+        stations: stationsByStylistId.get(s.id) ?? [],
+      })),
+    [list, stationsByStylistId],
+  );
+
   const handleNew = () => {
     setEditing(null);
     setDialogOpen(true);
@@ -121,6 +139,97 @@ export function EmployeesPage() {
     setEditing(s);
     setDialogOpen(true);
   };
+
+  const columns: GridColDef<Row>[] = [
+    {
+      field: 'member',
+      headerName: 'Miembro',
+      flex: 1.2,
+      minWidth: 220,
+      sortable: false,
+      renderCell: (p: GridRenderCellParams<Row>) => (
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          <Avatar
+            src={p.row.stylist.photoUrl ?? undefined}
+            sx={{
+              bgcolor: palette.primaryContainer,
+              color: palette.primary,
+              fontWeight: 700,
+            }}
+          >
+            {initialsOf(p.row.stylist.name)}
+          </Avatar>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography
+              variant="body2"
+              sx={{ fontWeight: 600, lineHeight: 1.3 }}
+              noWrap
+            >
+              {p.row.stylist.name}
+            </Typography>
+            <Typography variant="caption" color="text.secondary" noWrap>
+              {p.row.stylist.userEmail ?? 'Sin cuenta vinculada'}
+            </Typography>
+          </Box>
+        </Stack>
+      ),
+    },
+    {
+      field: 'stations',
+      headerName: 'Estaciones',
+      flex: 1,
+      minWidth: 180,
+      sortable: false,
+      renderCell: (p: GridRenderCellParams<Row>) =>
+        p.row.stations.length === 0 ? (
+          <Typography variant="caption" color="text.secondary">
+            Sin asignar
+          </Typography>
+        ) : (
+          <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
+            {p.row.stations.map((n) => (
+              <Chip key={n} label={n} size="small" sx={{ bgcolor: palette.white }} />
+            ))}
+          </Stack>
+        ),
+    },
+    {
+      field: 'active',
+      headerName: 'Estado',
+      flex: 0.8,
+      minWidth: 160,
+      sortable: false,
+      renderCell: (p: GridRenderCellParams<Row>) => (
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Switch
+            size="small"
+            checked={p.row.stylist.active}
+            onChange={(_, value) =>
+              toggle.mutate({ id: p.row.stylist.id, active: value })
+            }
+            color="primary"
+          />
+          <Typography variant="caption" color="text.secondary">
+            {p.row.stylist.active ? 'Activo' : 'Fuera'}
+          </Typography>
+        </Stack>
+      ),
+    },
+    {
+      field: 'actions',
+      headerName: 'Acción',
+      flex: 0.6,
+      minWidth: 120,
+      sortable: false,
+      renderCell: (p: GridRenderCellParams<Row>) => (
+        <Tooltip title="Editar miembro">
+          <IconButton size="small" onClick={() => handleEdit(p.row.stylist)}>
+            <EditRoundedIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      ),
+    },
+  ];
 
   return (
     <Box>
@@ -164,131 +273,45 @@ export function EmployeesPage() {
         <Stack alignItems="center" sx={{ py: 10 }}>
           <CircularProgress />
         </Stack>
-      ) : list.length === 0 ? (
-        <Card>
-          <CardContent>
-            <EmptyState
-              icon={<BadgeRoundedIcon />}
-              title="Aún no hay miembros en el equipo"
-              description="Agrega al equipo de estilistas para poder asignarlos a estaciones."
-              action={{ label: '+ Agregar miembro', onClick: handleNew }}
-            />
-          </CardContent>
-        </Card>
       ) : (
-        <Box
-          sx={{
-            display: 'grid',
-            gap: 2,
-            gridTemplateColumns: {
-              xs: '1fr',
-              sm: 'repeat(2, 1fr)',
-              lg: 'repeat(3, 1fr)',
-            },
-          }}
-        >
-          {list.map((s) => {
-            const stations = stationsByStylistId.get(s.id) ?? [];
-            return (
-              <Card
-                key={s.id}
-                sx={{
-                  opacity: s.active ? 1 : 0.6,
-                  transition: 'transform 160ms ease',
-                  '&:hover': { transform: 'translateY(-2px)' },
-                }}
-              >
-                <CardContent>
-                  <Stack direction="row" spacing={2} alignItems="flex-start">
-                    <Avatar
-                      src={s.photoUrl ?? undefined}
-                      sx={{
-                        width: 56,
-                        height: 56,
-                        bgcolor: palette.primaryContainer,
-                        color: palette.primary,
-                        fontWeight: 700,
-                      }}
-                    >
-                      {initialsOf(s.name)}
-                    </Avatar>
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.1 }}>
-                        {s.name}
-                      </Typography>
-                      <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.5 }}>
-                        <PersonRoundedIcon
-                          sx={{ fontSize: 14, color: palette.inkMuted }}
-                        />
-                        <Typography variant="caption" color="text.secondary" noWrap>
-                          {s.userEmail ?? 'Sin cuenta vinculada'}
-                        </Typography>
-                      </Stack>
-                    </Box>
-                    <Tooltip title="Editar">
-                      <IconButton size="small" onClick={() => handleEdit(s)}>
-                        <EditRoundedIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                  </Stack>
-
-                  <Box
-                    sx={{
-                      mt: 2,
-                      p: 1.5,
-                      borderRadius: 2,
-                      bgcolor: palette.sidebarBg,
-                      border: `1px solid ${palette.sidebarBorder}`,
-                    }}
-                  >
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <StorefrontRoundedIcon
-                        sx={{ fontSize: 16, color: palette.inkMuted }}
-                      />
-                      <Typography
-                        variant="caption"
-                        sx={{ color: palette.inkMuted, fontWeight: 700, letterSpacing: 0.4 }}
-                      >
-                        ESTACIONES ASIGNADAS
-                      </Typography>
-                    </Stack>
-                    <Stack direction="row" spacing={0.75} sx={{ mt: 1, flexWrap: 'wrap', rowGap: 0.75 }}>
-                      {stations.length === 0 ? (
-                        <Typography variant="caption" color="text.secondary">
-                          Sin asignar como titular.
-                        </Typography>
-                      ) : (
-                        stations.map((n) => (
-                          <Chip
-                            key={n}
-                            label={n}
-                            size="small"
-                            sx={{ bgcolor: palette.white }}
-                          />
-                        ))
-                      )}
-                    </Stack>
-                  </Box>
-
-                  <Stack
-                    direction="row"
-                    alignItems="center"
-                    justifyContent="space-between"
-                    sx={{ mt: 2 }}
-                  >
-                    <Typography variant="caption" color="text.secondary">
-                      {s.active ? 'Activo en el equipo' : 'Fuera del equipo'}
-                    </Typography>
-                    <Switch
-                      checked={s.active}
-                      onChange={(_, value) => toggle.mutate({ id: s.id, active: value })}
-                      color="primary"
-                    />
-                  </Stack>
-                </CardContent>
-              </Card>
-            );
-          })}
+        <Box sx={{ width: '100%', bgcolor: 'background.paper', borderRadius: 2 }}>
+          <DataGrid
+            rows={rows}
+            columns={columns}
+            autoHeight
+            getRowHeight={() => 'auto'}
+            columnHeaderHeight={56}
+            disableRowSelectionOnClick
+            pageSizeOptions={[10, 25, 50]}
+            initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
+            slots={{
+              noRowsOverlay: () => (
+                <EmptyState
+                  icon={<BadgeRoundedIcon />}
+                  title="Aún no hay miembros en el equipo"
+                  description="Agrega al equipo de estilistas para poder asignarlos a estaciones."
+                  action={{ label: '+ Agregar miembro', onClick: handleNew }}
+                />
+              ),
+            }}
+            sx={{
+              border: `1px solid ${palette.sidebarBorder}`,
+              '& .MuiDataGrid-columnHeaders': {
+                bgcolor: palette.surface,
+                borderBottom: `1px solid ${palette.sidebarBorder}`,
+              },
+              '& .MuiDataGrid-cell': {
+                display: 'flex',
+                alignItems: 'center',
+                borderBottom: `1px solid ${palette.sidebarBorder}`,
+                minHeight: 72,
+                py: 1,
+                px: 2,
+              },
+              '& .MuiDataGrid-row:hover': { bgcolor: palette.sidebarBg },
+              '& .MuiDataGrid-overlayWrapper': { minHeight: 280 },
+            }}
+          />
         </Box>
       )}
 

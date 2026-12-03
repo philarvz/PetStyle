@@ -8,31 +8,20 @@ import {
   Typography,
 } from '@mui/material';
 import LockClockRoundedIcon from '@mui/icons-material/LockClockRounded';
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { SESSION_EXPIRED_EVENT } from '@/api/client';
 import { palette } from '@/theme';
 import { useAuth } from './AuthContext';
 
 export function SessionExpiredGuard() {
-  const navigate = useNavigate();
-  const { logout } = useAuth();
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const onExpired = () => setOpen(true);
-    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
-    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
-  }, []);
-
-  const handleAccept = () => {
-    setOpen(false);
-    logout();
-    navigate('/login', { replace: true });
-  };
+  const { sessionExpired, acknowledgeSessionExpired } = useAuth();
 
   return (
-    <Dialog open={open} disableEscapeKeyDown onClose={() => {}} maxWidth="xs" fullWidth>
+    <Dialog
+      open={sessionExpired}
+      disableEscapeKeyDown
+      onClose={() => {}}
+      maxWidth="xs"
+      fullWidth
+    >
       <DialogContent sx={{ pt: 4 }}>
         <Stack alignItems="center" spacing={2}>
           <Box
@@ -60,7 +49,7 @@ export function SessionExpiredGuard() {
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 3, justifyContent: 'center' }}>
         <Button
-          onClick={handleAccept}
+          onClick={acknowledgeSessionExpired}
           variant="contained"
           color="primary"
           fullWidth

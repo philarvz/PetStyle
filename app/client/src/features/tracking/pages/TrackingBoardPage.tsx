@@ -306,13 +306,11 @@ export function TrackingBoardPage() {
           <Box
             sx={{
               display: 'flex',
-              gap: 2.5,
-              overflowX: 'auto',
-              overflowY: 'hidden',
+              gap: 2,
+              overflow: 'hidden',
               pb: 2,
               alignItems: 'stretch',
-              scrollSnapType: { md: 'x mandatory' },
-              '& > *': { scrollSnapAlign: 'start' },
+              width: '100%',
             }}
           >
             {BOARD_COLUMNS.map((c) => (
