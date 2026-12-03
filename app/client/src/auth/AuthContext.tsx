@@ -4,6 +4,7 @@ export type AuthUser = {
   email: string;
   name: string;
   role: string;
+  mustChangePassword?: boolean;
 };
 
 type AuthContextValue = {
@@ -11,6 +12,7 @@ type AuthContextValue = {
   token: string | null;
   login: (token: string, user: AuthUser) => void;
   logout: () => void;
+  markPasswordChanged: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -46,6 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout: () => {
         setToken(null);
         setUser(null);
+      },
+      markPasswordChanged: () => {
+        setUser((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));
       },
     }),
     [user, token],
