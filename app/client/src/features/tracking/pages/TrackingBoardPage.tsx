@@ -307,10 +307,11 @@ export function TrackingBoardPage() {
             sx={{
               display: 'flex',
               gap: 2,
-              overflow: 'hidden',
               pb: 2,
               alignItems: 'stretch',
               width: '100%',
+              overflowX: { xs: 'auto', md: 'hidden' },
+              scrollSnapType: { xs: 'x mandatory', md: 'none' },
             }}
           >
             {BOARD_COLUMNS.map((c) => (

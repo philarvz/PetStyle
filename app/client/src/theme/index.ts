@@ -200,6 +200,13 @@ const themeOptions: ThemeOptions = {
         paper: {
           borderRadius: 20,
           border: `1px solid ${palette.sidebarBorder}`,
+          '@media (max-width: 600px)': {
+            margin: 8,
+            width: 'calc(100% - 16px)',
+            maxWidth: 'calc(100% - 16px)',
+            maxHeight: 'calc(100% - 16px)',
+            borderRadius: 16,
+          },
         },
       },
     },

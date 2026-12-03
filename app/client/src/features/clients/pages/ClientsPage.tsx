@@ -32,6 +32,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useConfirm } from '@/components/useConfirm';
 import { usePermissions } from '@/auth/permissions';
+import { useMediaQuery, useTheme } from '@mui/material';
 import { downloadCsv, tutorsToCsv } from '../lib/csv';
 import type { Tutor } from '../types';
 
@@ -51,6 +52,8 @@ export function ClientsPage() {
   const queryClient = useQueryClient();
   const perms = usePermissions();
   const confirm = useConfirm();
+  const theme = useTheme();
+  const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
   const [search, setSearch] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Tutor | null>(null);
@@ -268,6 +271,11 @@ export function ClientsPage() {
           disableRowSelectionOnClick
           pageSizeOptions={[10, 25, 50]}
           initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
+          columnVisibilityModel={
+            isDesktop
+              ? {}
+              : { habitualPlan: false, lastVisit: false, membership: false }
+          }
           slots={{
             noRowsOverlay: () => (
               <EmptyState

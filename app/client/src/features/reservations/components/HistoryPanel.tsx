@@ -172,7 +172,8 @@ export function HistoryPanel() {
                     · {list.length} cita{list.length === 1 ? '' : 's'}
                   </Typography>
                 </Box>
-                <Table size="small">
+                <Box sx={{ overflowX: 'auto' }}>
+                <Table size="small" sx={{ minWidth: 720 }}>
                   <TableHead>
                     <TableRow>
                       <TableCell>Reservación</TableCell>
@@ -238,6 +239,7 @@ export function HistoryPanel() {
                     ))}
                   </TableBody>
                 </Table>
+                </Box>
               </CardContent>
             </Card>
           ))}

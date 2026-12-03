@@ -260,6 +260,12 @@ export function ReservationsPage() {
                 overflowX: 'auto',
                 pb: 2,
                 alignItems: 'flex-start',
+                scrollSnapType: { xs: 'x mandatory', md: 'none' },
+                '& > *': {
+                  scrollSnapAlign: { xs: 'start', md: 'none' },
+                  minWidth: { xs: '85%', sm: 320 },
+                  flexShrink: 0,
+                },
               }}
             >
               {stations.map((s) => (
