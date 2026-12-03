@@ -12,7 +12,7 @@ import type { Reservation } from '@/features/reservations/types';
 
 type Props = {
   reservation: Reservation;
-  onOpen: (code: string) => void;
+  onOpen: (id: number) => void;
   dragging?: boolean;
 };
 
@@ -33,7 +33,7 @@ export function TrackingCard({ reservation: r, onOpen, dragging }: Props) {
       style={style}
       {...sortable.attributes}
       {...sortable.listeners}
-      onClick={() => onOpen(r.code)}
+      onClick={() => onOpen(r.id)}
       sx={{
         p: 2,
         borderRadius: 3,
