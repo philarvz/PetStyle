@@ -1,0 +1,10 @@
+# Opcional: publica front y API en puertos del host (para un proxy inverso instalado en el host,
+# como la configuracion original: test 8089/5173, prod 8090/5174).
+# Jenkins lo agrega solo si el .env define ENV_HOST_API_PORT y ENV_HOST_WEB_PORT.
+services:
+  petstyle-api:
+    ports:
+      - "${ENV_HOST_API_PORT:?}:${ENV_SERVER_PORT:-8080}"
+  petstyle-front:
+    ports:
+      - "${ENV_HOST_WEB_PORT:?}:80"

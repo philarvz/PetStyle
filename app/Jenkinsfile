@@ -1,10 +1,14 @@
-// Pipeline de PetStyle (front + API). Jobs: petstyle-test (rama test) y petstyle-prod (rama prod).
+// Pipeline de PetStyle (front + API). Jobs: <proyecto>-test (rama test) y <proyecto>-prod (rama prod).
+// Todo lo especifico de cada instalacion viene del .env (Secret file petstyle_<rama>_env):
+//   - ENV_NETWORK / ENV_DB_NETWORK      -> redes Docker (default petuniverse-net)
+//   - ENV_HOST_API_PORT / _WEB_PORT     -> si existen, se publican puertos (docker-compose.ports.yml)
+//   - ENV_DB_HOST / ENV_DB_PORT         -> BD a la que se conecta la API (debe estar arriba)
 pipeline {
     agent any
     options { disableConcurrentBuilds() }
     environment {
-        COMPOSE_FILE_PATH = 'app/docker-compose.yml'
-        ENV_PATH          = 'app/.env'
+        APP_DIR  = 'app'
+        ENV_PATH = 'app/.env'
     }
     stages {
         stage('Resolver ambiente') {
@@ -18,6 +22,7 @@ pipeline {
                         error("Rama no soportada para deploy: '${branch}'. Solo 'test' o 'prod'.")
                     }
                     env.DEPLOY_ENV           = branch
+                    env.ENV_STAGE            = branch
                     env.COMPOSE_PROJECT_NAME = "petstyle-${branch}"
                     env.ENV_CREDENTIAL_ID    = "petstyle_${branch}_env"
                     echo "Ambiente: ${env.DEPLOY_ENV} | Proyecto compose: ${env.COMPOSE_PROJECT_NAME} | Credencial: ${env.ENV_CREDENTIAL_ID}"
@@ -29,16 +34,46 @@ pipeline {
                 withCredentials([file(credentialsId: env.ENV_CREDENTIAL_ID, variable: 'ENV_FILE')]) {
                     sh 'cp "$ENV_FILE" "$ENV_PATH" && chmod 600 "$ENV_PATH"'
                 }
+                // Decide que archivos compose aplican segun el .env y los guarda para las siguientes etapas
+                sh '''
+                    getv() { sed -n "s/^$1=//p" "$ENV_PATH" | tail -1 | tr -d '\\r"'; }
+                    NET=$(getv ENV_NETWORK); NET=${NET:-petuniverse-net}
+                    DBNET=$(getv ENV_DB_NETWORK)
+                    CF="-f $APP_DIR/docker-compose.yml"
+                    if [ -n "$(getv ENV_HOST_API_PORT)" ] && [ -n "$(getv ENV_HOST_WEB_PORT)" ]; then
+                      CF="$CF -f $APP_DIR/docker-compose.ports.yml"
+                    fi
+                    if [ -n "$DBNET" ] && [ "$DBNET" != "$NET" ]; then
+                      CF="$CF -f $APP_DIR/docker-compose.db-network.yml"
+                    else
+                      DBNET=$NET
+                    fi
+                    printf 'NET=%s\\nDBNET=%s\\nCF="%s"\\n' "$NET" "$DBNET" "$CF" > "$APP_DIR/.deploy-vars"
+                    cat "$APP_DIR/.deploy-vars"
+                '''
+            }
+        }
+        stage('Preparar redes') {
+            steps {
+                sh '''
+                    . "$APP_DIR/.deploy-vars"
+                    for N in "$NET" "$DBNET"; do
+                      docker network inspect "$N" >/dev/null 2>&1 || docker network create "$N"
+                    done
+                '''
             }
         }
         stage('Verificar BD') {
             steps {
-                // La BD (app/database) no tiene pipeline: debe estar arriba y sana antes del deploy
+                // La BD no tiene pipeline: debe responder en ENV_DB_HOST:ENV_DB_PORT dentro de la red de la BD
                 sh '''
+                    . "$APP_DIR/.deploy-vars"; set -a; . "$ENV_PATH"; set +a
                     for i in $(seq 1 30); do
-                      STATUS=$(docker inspect -f '{{.State.Health.Status}}' petstyle-db-$DEPLOY_ENV 2>/dev/null || echo ausente)
-                      [ "$STATUS" = "healthy" ] && { echo "petstyle-db-$DEPLOY_ENV healthy"; exit 0; }
-                      echo "Esperando petstyle-db-$DEPLOY_ENV ($STATUS)..."; sleep 10
+                      if docker run --rm --network "$DBNET" mysql:8.0 \
+                           mysqladmin ping -h "$ENV_DB_HOST" -P "${ENV_DB_PORT:-3306}" --connect-timeout=3 --silent >/dev/null 2>&1; then
+                        echo "BD $ENV_DB_HOST:${ENV_DB_PORT:-3306} responde en la red $DBNET"; exit 0
+                      fi
+                      echo "Esperando BD $ENV_DB_HOST:${ENV_DB_PORT:-3306} en $DBNET..."; sleep 10
                     done
                     exit 1
                 '''
@@ -48,12 +83,12 @@ pipeline {
             steps {
                 // mvn test dentro de un contenedor, conectado a la BD del ambiente
                 sh '''
-                    set -a; . "$ENV_PATH"; set +a
-                    docker run --rm --network "petstyle-$DEPLOY_ENV-net" \
+                    . "$APP_DIR/.deploy-vars"; set -a; . "$ENV_PATH"; set +a
+                    docker run --rm --network "$DBNET" \
                       -v petstyle-maven-cache:/root/.m2 \
-                      -v "$WORKSPACE/app/service/petstyle":/src:ro \
+                      -v "$WORKSPACE/$APP_DIR/service/petstyle":/src:ro \
                       -e DC_SPRING_PROFILE="$ENV_SPRING_PROFILE" \
-                      -e DC_DB_HOST="$ENV_DB_HOST" -e DC_DB_PORT="$ENV_DB_PORT" \
+                      -e DC_DB_HOST="$ENV_DB_HOST" -e DC_DB_PORT="${ENV_DB_PORT:-3306}" \
                       -e DC_DB_NAME="$ENV_DB_NAME" -e DC_DB_USER="$ENV_DB_USER" -e DC_DB_PASS="$ENV_DB_PASS" \
                       -e DC_JWT_SECRET="$ENV_JWT_SECRET" \
                       -e DC_CORS_ALLOWED_ORIGINS="$ENV_CORS_ALLOWED_ORIGINS" \
@@ -65,34 +100,35 @@ pipeline {
         }
         stage('Construir imagenes') {
             steps {
-                // Secuencial para no agotar la RAM de la EC2 (API = Maven, front = npm + tsc + vite)
-                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $COMPOSE_FILE_PATH --env-file $ENV_PATH build petstyle-api'
-                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $COMPOSE_FILE_PATH --env-file $ENV_PATH build petstyle-front'
+                // Secuencial para no agotar la RAM (API = Maven, front = npm + tsc + vite)
+                sh '. "$APP_DIR/.deploy-vars"; docker compose -p $COMPOSE_PROJECT_NAME $CF --env-file $ENV_PATH build petstyle-api'
+                sh '. "$APP_DIR/.deploy-vars"; docker compose -p $COMPOSE_PROJECT_NAME $CF --env-file $ENV_PATH build petstyle-front'
             }
         }
         stage('Desplegar') {
             steps {
-                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $COMPOSE_FILE_PATH --env-file $ENV_PATH up -d --remove-orphans'
+                sh '. "$APP_DIR/.deploy-vars"; docker compose -p $COMPOSE_PROJECT_NAME $CF --env-file $ENV_PATH up -d --remove-orphans'
             }
         }
         stage('Verificar') {
             steps {
                 sh '''
+                    . "$APP_DIR/.deploy-vars"
+                    API=$(docker compose -p $COMPOSE_PROJECT_NAME $CF --env-file $ENV_PATH ps -q petstyle-api)
+                    FRONT=$(docker compose -p $COMPOSE_PROJECT_NAME $CF --env-file $ENV_PATH ps -q petstyle-front)
                     for i in $(seq 1 36); do
-                      if docker logs petstyle-api-$DEPLOY_ENV 2>&1 | grep -q 'Started .* in '; then
-                        echo "petstyle-api-$DEPLOY_ENV arriba"; break
-                      fi
-                      [ "$i" = 36 ] && { docker logs --tail 60 petstyle-api-$DEPLOY_ENV; exit 1; }
+                      if docker logs "$API" 2>&1 | grep -q 'Started .* in '; then echo "API arriba"; break; fi
+                      [ "$i" = 36 ] && { docker logs --tail 60 "$API"; exit 1; }
                       sleep 5
                     done
-                    docker exec petstyle-front-$DEPLOY_ENV wget -q -O /dev/null http://127.0.0.1/ \
-                      && echo "petstyle-front-$DEPLOY_ENV responde"
+                    docker exec "$FRONT" wget -q -O /dev/null http://127.0.0.1/ && echo "Front responde"
+                    docker compose -p $COMPOSE_PROJECT_NAME $CF --env-file $ENV_PATH ps
                 '''
             }
         }
     }
     post {
-        always  { sh 'rm -f "$ENV_PATH"' }
+        always  { sh 'rm -f "$ENV_PATH" "$APP_DIR/.deploy-vars"' }
         success { echo "PetStyle '${env.DEPLOY_ENV}' (front + API) desplegado." }
         failure { echo "Fallo el deploy de PetStyle '${env.DEPLOY_ENV}'. Revisa los logs." }
     }

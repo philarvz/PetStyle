@@ -62,19 +62,27 @@ Nunca se mergea directo a `main` o `prod`.
 
 ```
 app/
-├── docker-compose.yml           # orquesta api + db + web
-├── docker-compose.dev.yml       # override para hot reload
-├── Jenkinsfile                  # pipeline (down → build --no-cache → up)
+├── docker-compose.yml            # front + API por ambiente (sin puertos; red por .env)
+├── docker-compose.ports.yml      # opcional: publica puertos para un proxy en el host
+├── docker-compose.db-network.yml # opcional: une la API a la red de la BD
+├── docker-compose.local.yml      # desarrollo local: BD + API + front
+├── Jenkinsfile                   # pipeline test/prod (front + API)
 ├── .env.example
+├── DEPLOY.md                     # guia de despliegue
+├── database/                     # MySQL 8 (Dockerfile + compose, sin pipeline)
 ├── infra/
-│   └── nginx/petstyle.conf      # reverse proxy en EC2 (TLS, /api → :8080)
+│   ├── nginx/petstyle.conf.template  # bloques del proxy inverso (TLS, /api -> API)
+│   └── duckdns/duck.sh
 ├── service/
 │   ├── Dockerfile
-│   └── petstyle/                # proyecto Spring Boot
+│   └── petstyle/                 # proyecto Spring Boot
 └── client/
     ├── Dockerfile
     ├── nginx.conf
     └── src/
 ```
+
+Para correrlo local: `cd app && docker compose -f docker-compose.local.yml up -d --build`
+(ver `DEPLOY.md`).
 
 Ver documento técnico (`PetStyle_Requerimientos.md`) para los requerimientos funcionales y el design system.
