@@ -65,6 +65,12 @@ export function ReservationsPage() {
   const perms = usePermissions();
   const [tab, setTab] = useState<'today' | 'history'>('today');
   const [date, setDate] = useState<string>(todayIso());
+
+  const viewingToday = date === todayIso();
+  const nowMin = (() => {
+    const n = new Date();
+    return n.getHours() * 60 + n.getMinutes();
+  })();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogDefaults, setDialogDefaults] =
     useState<{ stationId?: number; startAt?: string } | undefined>(undefined);
@@ -274,6 +280,8 @@ export function ReservationsPage() {
                   station={s}
                   reservations={reservationsByStation.get(s.id) ?? []}
                   onCreateInSlot={openCreateInSlot}
+                  nowMin={viewingToday ? nowMin : null}
+                  isPastDay={date < todayIso()}
                 />
               ))}
               {stations.length === 0 && (

@@ -10,10 +10,19 @@ type Props = {
   reservations: Reservation[];
   onCreateInSlot: (stationId: number, startMin: number) => void;
   onOpenReservation?: (r: Reservation) => void;
+  nowMin?: number | null;
+  isPastDay?: boolean;
 };
 
-export function StationColumn({ station, reservations, onCreateInSlot, onOpenReservation }: Props) {
-  const timeline = buildStationTimeline(station, reservations);
+export function StationColumn({
+  station,
+  reservations,
+  onCreateInSlot,
+  onOpenReservation,
+  nowMin = null,
+  isPastDay = false,
+}: Props) {
+  const timeline = buildStationTimeline(station, reservations, { nowMin, isPastDay });
   const stylistName = station.defaultStylist?.name ?? '— Sin estilista —';
 
   return (
@@ -51,11 +60,22 @@ export function StationColumn({ station, reservations, onCreateInSlot, onOpenRes
 
       <Stack spacing={1.25}>
         {timeline.length === 0 && (
-          <FreeSlot
-            startMin={9 * 60}
-            endMin={19 * 60}
-            onClick={() => onCreateInSlot(station.id, 9 * 60)}
-          />
+          <Box
+            sx={{
+              py: 2.5,
+              textAlign: 'center',
+              borderRadius: 2,
+              border: `1px dashed ${palette.sidebarBorder}`,
+            }}
+          >
+            <Typography variant="caption" color="text.secondary">
+              {isPastDay
+                ? 'Sin citas registradas ese día.'
+                : nowMin != null
+                  ? 'Ya no hay espacios disponibles hoy.'
+                  : 'Sin espacios disponibles.'}
+            </Typography>
+          </Box>
         )}
         {timeline.map((item, idx) =>
           item.kind === 'reservation' ? (
