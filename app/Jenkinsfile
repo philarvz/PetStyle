@@ -65,12 +65,21 @@ pipeline {
         }
         stage('Verificar BD') {
             steps {
-                // La BD no tiene pipeline: debe responder en ENV_DB_HOST:ENV_DB_PORT dentro de la red de la BD
+                // La BD no tiene pipeline: debe responder en ENV_DB_HOST:ENV_DB_PORT dentro de la red de la BD.
+                // Autenticamos con ENV_DB_USER/ENV_DB_PASS (pass via MYSQL_PWD para no aparecer en ps/inspect)
+                // porque muchos MySQL rechazan el handshake anonimo y mysqladmin ping se queda colgado.
                 sh '''
                     . "$APP_DIR/.deploy-vars"; set -a; . "$ENV_PATH"; set +a
                     for i in $(seq 1 30); do
-                      if docker run --rm --network "$DBNET" mysql:8.0 \
-                           mysqladmin ping -h "$ENV_DB_HOST" -P "${ENV_DB_PORT:-3306}" --connect-timeout=3 --silent >/dev/null 2>&1; then
+                      if docker run --rm --network "$DBNET" \
+                           -e MYSQL_PWD="$ENV_DB_PASS" \
+                           mysql:8.0 \
+                           mysqladmin ping \
+                             -h "$ENV_DB_HOST" \
+                             -P "${ENV_DB_PORT:-3306}" \
+                             -u "$ENV_DB_USER" \
+                             --connect-timeout=3 \
+                             --silent >/dev/null 2>&1; then
                         echo "BD $ENV_DB_HOST:${ENV_DB_PORT:-3306} responde en la red $DBNET"; exit 0
                       fi
                       echo "Esperando BD $ENV_DB_HOST:${ENV_DB_PORT:-3306} en $DBNET..."; sleep 10
