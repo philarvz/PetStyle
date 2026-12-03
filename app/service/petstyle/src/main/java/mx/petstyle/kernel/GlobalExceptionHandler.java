@@ -32,7 +32,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiResponse> handleAccessDenied(AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
-                new ApiResponse("No tienes permisos para esta operacion.", null, true,
+                new ApiResponse("No tienes permisos para esta operación.", null, true,
                         HttpStatus.FORBIDDEN)
         );
     }

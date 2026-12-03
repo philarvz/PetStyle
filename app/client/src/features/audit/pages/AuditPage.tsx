@@ -96,9 +96,9 @@ export function AuditPage() {
         sx={{ mb: 3 }}
       >
         <Box>
-          <Typography variant="h4">Bitacora de actividad</Typography>
+          <Typography variant="h4">Bitácora de actividad</Typography>
           <Typography variant="body2" color="text.secondary">
-            Quien hizo que, cuando y sobre que reservacion o usuario.
+            Quién hizo qué, cuándo y sobre qué reservación o usuario.
           </Typography>
         </Box>
       </Stack>
@@ -129,7 +129,7 @@ export function AuditPage() {
             </TextField>
             <TextField
               select
-              label="Accion"
+              label="Acción"
               value={action}
               onChange={(e) => {
                 setAction(e.target.value);
@@ -203,7 +203,7 @@ export function AuditPage() {
                 Sin eventos para los filtros elegidos
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                Ajusta las fechas o la accion para ver mas registros.
+                Ajusta las fechas o la acción para ver más registros.
               </Typography>
             </Box>
           ) : (
@@ -212,7 +212,7 @@ export function AuditPage() {
                 <TableRow>
                   <TableCell>Cuando</TableCell>
                   <TableCell>Actor</TableCell>
-                  <TableCell>Accion</TableCell>
+                  <TableCell>Acción</TableCell>
                   <TableCell>Entidad</TableCell>
                   <TableCell>Detalle</TableCell>
                 </TableRow>

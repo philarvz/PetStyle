@@ -254,7 +254,7 @@ export function ClientsPage() {
             noRowsOverlay: () => (
               <EmptyState
                 icon={<PetsRoundedIcon />}
-                title="Aun no hay clientes"
+                title="Aún no hay clientes"
                 description="Da de alta un tutor con sus mascotas para empezar a agendar citas."
                 action={{
                   label: '+ Nuevo cliente',

@@ -1,17 +1,18 @@
 import { Card, CardContent, Chip, Divider, Stack, Typography } from '@mui/material';
 import LocalFireDepartmentRoundedIcon from '@mui/icons-material/LocalFireDepartmentRounded';
 import { palette } from '@/theme';
+import { PACKAGE_LABEL_LABEL } from '@/i18n/es';
 import type { PopularPackageRow, PackageLabel } from '../types';
 
 type Props = {
   packages: PopularPackageRow[];
 };
 
-const LABEL_STYLES: Record<PackageLabel, { text: string; bg: string }> = {
-  ESENCIAL: { text: 'Esencial', bg: palette.tertiaryContainer },
-  POPULAR: { text: 'Popular', bg: palette.primaryContainer },
-  DOBLE_CAPA: { text: 'Doble capa', bg: palette.secondaryContainer },
-  PREMIUM: { text: 'Premium', bg: palette.lavenderContainer },
+const LABEL_BG: Record<PackageLabel, string> = {
+  ESENCIAL: palette.tertiaryContainer,
+  POPULAR: palette.primaryContainer,
+  DOBLE_CAPA: palette.secondaryContainer,
+  PREMIUM: palette.lavenderContainer,
 };
 
 function formatMoney(cents: number): string {
@@ -28,20 +29,19 @@ export function PopularPackages({ packages }: Props) {
       <CardContent sx={{ p: 2.5 }}>
         <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
           <LocalFireDepartmentRoundedIcon sx={{ color: palette.primary }} />
-          <Typography variant="h6">Paquetes mas vendidos</Typography>
+          <Typography variant="h6">Paquetes más vendidos</Typography>
         </Stack>
         <Typography variant="caption" color="text.secondary" sx={{ mb: 2, display: 'block' }}>
-          Ultima semana
+          Última semana
         </Typography>
 
         {packages.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
-            Aun no hay ventas de paquetes esta semana.
+            Aún no hay ventas de paquetes esta semana.
           </Typography>
         ) : (
           <Stack divider={<Divider flexItem />} spacing={1.5}>
             {packages.map((p, idx) => {
-              const style = p.label ? LABEL_STYLES[p.label] : null;
               return (
                 <Stack
                   key={p.packageId}
@@ -61,14 +61,14 @@ export function PopularPackages({ packages }: Props) {
                       <Typography variant="body1" sx={{ fontWeight: 600 }}>
                         {p.name}
                       </Typography>
-                      {style ? (
+                      {p.label ? (
                         <Chip
                           size="small"
-                          label={style.text}
+                          label={PACKAGE_LABEL_LABEL[p.label]}
                           sx={{
                             mt: 0.5,
                             alignSelf: 'flex-start',
-                            backgroundColor: style.bg,
+                            backgroundColor: LABEL_BG[p.label],
                             color: palette.ink,
                             fontWeight: 600,
                           }}

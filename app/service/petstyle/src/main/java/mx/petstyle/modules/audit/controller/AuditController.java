@@ -47,6 +47,6 @@ public class AuditController {
                 to == null ? null : to.plusDays(1).atStartOfDay(),
                 pageable
         ).map(AuditEventDTO::from);
-        return ResponseEntity.ok(ApiResponse.ok("Bitacora de actividad", PageResponse.from(result)));
+        return ResponseEntity.ok(ApiResponse.ok("Bitácora de actividad", PageResponse.from(result)));
     }
 }

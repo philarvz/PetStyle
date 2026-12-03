@@ -153,7 +153,7 @@ public class TrackingService {
         res.setStatus(ReservationStatus.ENTREGADA);
         Reservation stored = reservationRepository.save(res);
         auditService.record("TRACKING_DELIVERED", "Reservation", stored.getId(),
-                "Reservacion entregada " + stored.getCode());
+                "Reservación entregada " + stored.getCode());
         return stored;
     }
 
@@ -168,7 +168,7 @@ public class TrackingService {
 
     private Reservation loadForTracking(Long id) {
         return reservationRepository.findByIdForTracking(id)
-                .orElseThrow(() -> ApiException.notFound("Reservacion no encontrada: " + id));
+                .orElseThrow(() -> ApiException.notFound("Reservación no encontrada: " + id));
     }
 
     private void createDefaultStages(Reservation res) {
