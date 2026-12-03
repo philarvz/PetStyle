@@ -1,13 +1,16 @@
 # Despliegue de PetStyle en EC2
 
-PetStyle se compone de **3 proyectos** dentro de este monorepo, cada uno con su IaC
-(Dockerfile, docker-compose.yml, Jenkinsfile y .env.example):
+PetStyle vive en este monorepo con **2 pipelines** (uno por ambiente) que despliegan
+**front + API** juntos. La base de datos no tiene pipeline.
 
-| Proyecto | Carpeta | Contenedores (test / prod) | Puertos en el host |
+| Pieza | Carpeta | Contenedores (test / prod) | Puertos en el host |
 |---|---|---|---|
 | Front (React + Vite + nginx) | `app/client` | `petstyle-front-test` / `petstyle-front-prod` | ninguno |
 | API (Spring Boot 3, Java 21) | `app/service` | `petstyle-api-test` / `petstyle-api-prod` | ninguno |
 | BD (MySQL 8 + Flyway) | `app/database` | `petstyle-db-test` / `petstyle-db-prod` | solo prod: `3306` |
+
+IaC: `app/docker-compose.yml` (front + API), `app/Jenkinsfile`, `app/.env.example`,
+`app/client/Dockerfile`, `app/service/Dockerfile` y `app/database/` (Dockerfile + compose de la BD).
 
 ## URLs
 
@@ -19,16 +22,30 @@ PetStyle se compone de **3 proyectos** dentro de este monorepo, cada uno con su 
 ## Flujo de ramas
 
 `main` (subida inicial, no se toca) → `develop` --PR--> `test` --PR--> `prod`.
-Un push a `test` o `prod` dispara por webhook los jobs de Jenkins de ese ambiente.
+Un push a `test` o `prod` dispara por webhook el job de Jenkins de ese ambiente.
 
 ## Jenkins
 
-- Jobs (Pipeline from SCM, disparados por *GitHub hook trigger*):
-  `petstyle-{front,api,db}-{test,prod}`, cada uno con `Script Path` = `app/<proyecto>/Jenkinsfile`.
-- Credentials:
-  - `GIT_TOKEN`: token de GitHub (Username with password).
-  - `petstyle_{front,api,db}_{test,prod}_env`: Secret file con el `.env` real de cada proyecto y ambiente.
-- Orden del primer despliegue: BD → API → front.
+| Job | Rama | Script Path | Credencial `.env` |
+|---|---|---|---|
+| `petstyle-test` | `*/test` | `app/Jenkinsfile` | `petstyle_test_env` |
+| `petstyle-prod` | `*/prod` | `app/Jenkinsfile` | `petstyle_prod_env` |
+
+- Tipo: Pipeline from SCM, disparado por *GitHub hook trigger*; checkout con la credencial `GIT_TOKEN`.
+- Etapas: Resolver ambiente → Cargar .env → Verificar BD → Pruebas API (`mvn test`) →
+  Construir imagenes → Desplegar (`docker compose -p petstyle-<env> up -d`) → Verificar.
+
+## Base de datos (sin pipeline)
+
+Se levanta una vez por ambiente desde `app/database` con su `.env` (fuera del repo):
+
+```bash
+docker network create petstyle-test-net   # o petstyle-prod-net
+docker compose -p petstyle-db-test -f app/database/docker-compose.yml --env-file <db_test.env> up -d
+docker compose -p petstyle-db-prod -f app/database/docker-compose.yml -f app/database/docker-compose.prod.yml --env-file <db_prod.env> up -d
+```
+
+Los datos viven en los volumenes `petstyle-db-test-data` / `petstyle-db-prod-data`.
 
 ## Redes Docker
 
