@@ -108,15 +108,15 @@ export function ClientsPage() {
       minWidth: 200,
       sortable: false,
       renderCell: (params: GridRenderCellParams<Row>) => (
-        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ height: '100%' }}>
+        <Stack direction="row" spacing={1.5} alignItems="center">
           <Avatar sx={{ bgcolor: palette.pinkContainer, color: palette.ink }}>
             <PetsRoundedIcon fontSize="small" />
           </Avatar>
-          <Box>
-            <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.2 }}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }} noWrap>
               {params.row.petName}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="text.secondary" noWrap>
               {params.row.petBreed}
               {params.row.petSpecies && params.row.petBreed ? ' · ' : ''}
               {params.row.petSpecies}
@@ -247,6 +247,8 @@ export function ClientsPage() {
           columns={columns}
           loading={isLoading}
           autoHeight
+          getRowHeight={() => 'auto'}
+          columnHeaderHeight={56}
           disableRowSelectionOnClick
           pageSizeOptions={[10, 25, 50]}
           initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
@@ -268,7 +270,19 @@ export function ClientsPage() {
           }}
           sx={{
             border: `1px solid ${palette.sidebarBorder}`,
-            '& .MuiDataGrid-columnHeaders': { bgcolor: palette.surface },
+            '& .MuiDataGrid-columnHeaders': {
+              bgcolor: palette.surface,
+              borderBottom: `1px solid ${palette.sidebarBorder}`,
+            },
+            '& .MuiDataGrid-cell': {
+              display: 'flex',
+              alignItems: 'center',
+              borderBottom: `1px solid ${palette.sidebarBorder}`,
+              minHeight: 80,
+              py: 1.5,
+              px: 2,
+            },
+            '& .MuiDataGrid-row:hover': { bgcolor: palette.sidebarBg },
             '& .MuiDataGrid-overlayWrapper': { minHeight: 280 },
           }}
         />

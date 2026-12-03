@@ -260,7 +260,18 @@ export function TrackingBoardPage() {
         </Stack>
       ) : (
         <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-          <Box sx={{ display: 'flex', gap: 2, overflowX: 'auto', pb: 2, alignItems: 'flex-start' }}>
+          <Box
+            sx={{
+              display: 'flex',
+              gap: 2.5,
+              overflowX: 'auto',
+              overflowY: 'hidden',
+              pb: 2,
+              alignItems: 'stretch',
+              scrollSnapType: { md: 'x mandatory' },
+              '& > *': { scrollSnapAlign: 'start' },
+            }}
+          >
             {BOARD_COLUMNS.map((c) => (
               <TrackingColumn
                 key={c.key}

@@ -5,11 +5,28 @@ import { Header } from './Header';
 
 export function AppShell() {
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh' }}>
+    <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
       <Sidebar />
-      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+      <Box
+        sx={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          minWidth: 0,
+          overflow: 'hidden',
+        }}
+      >
         <Header />
-        <Box component="main" sx={{ p: 3, flex: 1 }}>
+        <Box
+          component="main"
+          sx={{
+            flex: 1,
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            px: { xs: 2, md: 4 },
+            py: { xs: 2, md: 3 },
+          }}
+        >
           <Outlet />
         </Box>
       </Box>
