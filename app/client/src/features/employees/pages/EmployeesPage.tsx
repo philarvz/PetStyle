@@ -23,6 +23,7 @@ import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
+import { useMediaQuery, useTheme } from '@mui/material';
 import { palette } from '@/theme';
 import { EmptyState } from '@/components/EmptyState';
 import type { Stylist } from '@/features/reservations/types';
@@ -56,6 +57,8 @@ function initialsOf(name: string): string {
 
 export function EmployeesPage() {
   const qc = useQueryClient();
+  const theme = useTheme();
+  const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Stylist | null>(null);
   const [toast, setToast] = useState<{ msg: string; severity: 'success' | 'error' } | null>(null);
@@ -284,6 +287,9 @@ export function EmployeesPage() {
             disableRowSelectionOnClick
             pageSizeOptions={[10, 25, 50]}
             initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
+            columnVisibilityModel={
+              isDesktop ? {} : { stations: false, active: false }
+            }
             slots={{
               noRowsOverlay: () => (
                 <EmptyState
