@@ -1,6 +1,7 @@
 package mx.petstyle.modules.stage.service;
 
 import mx.petstyle.kernel.ApiException;
+import mx.petstyle.modules.notification.service.NotificationService;
 import mx.petstyle.modules.reservation.model.Reservation;
 import mx.petstyle.modules.reservation.model.ReservationStatus;
 import mx.petstyle.modules.reservation.repository.ReservationRepository;
@@ -31,9 +32,12 @@ public class TrackingService {
     );
 
     private final ReservationRepository reservationRepository;
+    private final NotificationService notificationService;
 
-    public TrackingService(ReservationRepository reservationRepository) {
+    public TrackingService(ReservationRepository reservationRepository,
+                           NotificationService notificationService) {
         this.reservationRepository = reservationRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +105,7 @@ public class TrackingService {
             throw ApiException.badRequest(
                     "Solo se puede avisar al tutor cuando la reservacion esta LISTA");
         }
+        notificationService.notifyReady(res);
         res.setNotifiedAt(LocalDateTime.now());
         return reservationRepository.save(res);
     }
@@ -115,6 +120,7 @@ public class TrackingService {
         int count = 0;
         for (Reservation r : ready) {
             if (r.getNotifiedAt() == null) {
+                notificationService.notifyReady(r);
                 r.setNotifiedAt(now);
                 reservationRepository.save(r);
                 count++;
