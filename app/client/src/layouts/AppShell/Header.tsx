@@ -2,8 +2,10 @@ import {
   AppBar,
   Avatar,
   Badge,
+  Divider,
   IconButton,
   InputAdornment,
+  ListItemIcon,
   Menu,
   MenuItem,
   Stack,
@@ -13,10 +15,20 @@ import {
 } from '@mui/material';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import NotificationsRoundedIcon from '@mui/icons-material/NotificationsRounded';
+import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getSearchPlaceholder } from './searchContext';
 import { useAuth } from '@/auth/AuthContext';
+import { palette } from '@/theme';
+
+const ROLE_LABEL: Record<string, string> = {
+  ADMIN: 'Administrador',
+  ESTILISTA_LIDER: 'Estilista líder',
+  ESTILISTA: 'Estilista',
+  RECEPCION: 'Recepción',
+};
 
 export function Header() {
   const { pathname } = useLocation();
@@ -32,8 +44,8 @@ export function Header() {
     .toUpperCase();
 
   return (
-    <AppBar position="sticky">
-      <Toolbar sx={{ gap: 2 }}>
+    <AppBar position="sticky" elevation={0}>
+      <Toolbar sx={{ gap: 2, minHeight: 72, backgroundColor: palette.white }}>
         <TextField
           fullWidth
           size="small"
@@ -41,17 +53,26 @@ export function Header() {
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
-                <SearchRoundedIcon fontSize="small" />
+                <SearchRoundedIcon fontSize="small" sx={{ color: palette.inkMuted }} />
               </InputAdornment>
             ),
           }}
-          sx={{ maxWidth: 480 }}
+          sx={{
+            maxWidth: 480,
+            '& .MuiOutlinedInput-root': { bgcolor: palette.sidebarBg },
+          }}
         />
 
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 'auto' }}>
-          <IconButton>
+        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ ml: 'auto' }}>
+          <IconButton
+            sx={{
+              bgcolor: palette.sidebarBg,
+              borderRadius: 2,
+              '&:hover': { bgcolor: palette.surfaceContainer },
+            }}
+          >
             <Badge badgeContent={3} color="primary">
-              <NotificationsRoundedIcon />
+              <NotificationsRoundedIcon fontSize="small" />
             </Badge>
           </IconButton>
 
@@ -60,30 +81,56 @@ export function Header() {
             spacing={1.25}
             alignItems="center"
             onClick={(e) => setAnchor(e.currentTarget)}
-            sx={{ cursor: 'pointer', px: 1 }}
+            sx={{
+              cursor: 'pointer',
+              px: 1.25,
+              py: 0.75,
+              borderRadius: 999,
+              transition: 'background-color 150ms ease',
+              '&:hover': { bgcolor: palette.sidebarBg },
+            }}
           >
-            <Avatar sx={{ width: 36, height: 36, bgcolor: '#A78BFA', color: '#fff' }}>
+            <Avatar
+              sx={{
+                width: 36,
+                height: 36,
+                bgcolor: palette.lavender,
+                color: palette.white,
+                fontWeight: 700,
+              }}
+            >
               {initials}
             </Avatar>
             <Stack sx={{ display: { xs: 'none', sm: 'block' } }}>
               <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1 }}>
-                {user?.name ?? 'Valentina Ruiz'}
+                {user?.name ?? 'Usuario'}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                {user?.role ?? 'Estilista Líder'}
+                {user?.role ? ROLE_LABEL[user.role] ?? user.role : ''}
               </Typography>
             </Stack>
           </Stack>
 
-          <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
+          <Menu
+            anchorEl={anchor}
+            open={Boolean(anchor)}
+            onClose={() => setAnchor(null)}
+            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            PaperProps={{ sx: { minWidth: 200, mt: 1 } }}
+          >
             <MenuItem
               onClick={() => {
                 setAnchor(null);
                 navigate('/perfil');
               }}
             >
+              <ListItemIcon>
+                <PersonRoundedIcon fontSize="small" />
+              </ListItemIcon>
               Perfil
             </MenuItem>
+            <Divider />
             <MenuItem
               onClick={() => {
                 setAnchor(null);
@@ -91,6 +138,9 @@ export function Header() {
                 navigate('/login');
               }}
             >
+              <ListItemIcon>
+                <LogoutRoundedIcon fontSize="small" />
+              </ListItemIcon>
               Cerrar sesión
             </MenuItem>
           </Menu>
