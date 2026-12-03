@@ -42,3 +42,13 @@ Un push a `test` o `prod` dispara por webhook los jobs de Jenkins de ese ambient
 - Certificado Let's Encrypt (webroot) para `pet-eco.duckdns.org` y `test.pet-eco.duckdns.org`;
   el contenedor `certbot` ejecuta `certbot renew` cada 12 h.
 - DuckDNS: [`infra/duckdns/duck.sh`](infra/duckdns/duck.sh) en cron cada 5 min (token fuera del repo).
+
+## Verificacion rapida
+
+```bash
+curl -I https://pet-eco.duckdns.org
+curl https://pet-eco.duckdns.org/api/health
+curl -I https://test.pet-eco.duckdns.org
+curl https://test.pet-eco.duckdns.org/api/health
+docker ps --format "{{.Names}} {{.Ports}}" | grep petstyle   # solo petstyle-db-prod publica 3306
+```
