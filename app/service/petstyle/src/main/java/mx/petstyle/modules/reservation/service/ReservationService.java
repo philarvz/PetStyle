@@ -80,7 +80,15 @@ public class ReservationService {
 
     @Transactional(readOnly = true)
     public long countPending() {
-        return repository.countByStatus(ReservationStatus.PENDIENTE);
+        // El badge del sidebar y el boton "Confirmar citas" deben
+        // reflejar el mismo universo: las pendientes del dia de hoy.
+        // Asi evitamos que el badge diga "3" y el boton quede en gris.
+        LocalDate today = LocalDate.now();
+        return repository.findByStatusForDay(
+                        ReservationStatus.PENDIENTE,
+                        today.atStartOfDay(),
+                        today.plusDays(1).atStartOfDay())
+                .size();
     }
 
     @Transactional(readOnly = true)
