@@ -33,6 +33,7 @@ import {
   type SaveStylistPayload,
 } from '../api';
 import { StylistFormDialog } from '../components/StylistFormDialog';
+import { CredentialsDialog } from '../components/CredentialsDialog';
 
 function initialsOf(name: string): string {
   return name
@@ -49,6 +50,7 @@ export function EmployeesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Stylist | null>(null);
   const [toast, setToast] = useState<{ msg: string; severity: 'success' | 'error' } | null>(null);
+  const [credentials, setCredentials] = useState<{ email: string; tempPassword: string } | null>(null);
 
   const stylistsQuery = useQuery({
     queryKey: ['stylists', 'all'],
@@ -74,10 +76,17 @@ export function EmployeesPage() {
   const save = useMutation({
     mutationFn: (payload: { id?: number; body: SaveStylistPayload }) =>
       payload.id ? updateStylist(payload.id, payload.body) : createStylist(payload.body),
-    onSuccess: () => {
+    onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ['stylists'] });
       qc.invalidateQueries({ queryKey: ['stations'] });
-      setToast({ msg: 'Guardado correctamente.', severity: 'success' });
+      if (data.temporaryPassword && data.stylist.userEmail) {
+        setCredentials({
+          email: data.stylist.userEmail,
+          tempPassword: data.temporaryPassword,
+        });
+      } else {
+        setToast({ msg: 'Guardado correctamente.', severity: 'success' });
+      }
     },
     onError: (e: any) =>
       setToast({
@@ -288,6 +297,15 @@ export function EmployeesPage() {
         onClose={() => setDialogOpen(false)}
         onSubmit={(body) => save.mutateAsync({ id: editing?.id, body }).then(() => undefined)}
       />
+
+      {credentials ? (
+        <CredentialsDialog
+          open={true}
+          email={credentials.email}
+          temporaryPassword={credentials.tempPassword}
+          onClose={() => setCredentials(null)}
+        />
+      ) : null}
 
       <Snackbar
         open={!!toast}
