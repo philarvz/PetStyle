@@ -9,7 +9,7 @@ import type { CatalogService } from '../types';
 
 type Props = {
   service: CatalogService;
-  onEdit: (s: CatalogService) => void;
+  onEdit?: (s: CatalogService) => void;
 };
 
 export function ServiceCard({ service, onEdit }: Props) {
@@ -21,11 +21,13 @@ export function ServiceCard({ service, onEdit }: Props) {
             <CategoryChip value={service.category} />
             <StatusChip value={service.status} />
           </Stack>
-          <Tooltip title="Editar">
-            <IconButton size="small" onClick={() => onEdit(service)}>
-              <EditRoundedIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
+          {onEdit ? (
+            <Tooltip title="Editar">
+              <IconButton size="small" onClick={() => onEdit(service)}>
+                <EditRoundedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          ) : null}
         </Stack>
 
         <Typography

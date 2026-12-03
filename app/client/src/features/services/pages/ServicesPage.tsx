@@ -10,6 +10,7 @@ import {
   Typography,
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import { usePermissions } from '@/auth/permissions';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import {
@@ -32,6 +33,7 @@ type KindFilter = ServiceKind | 'ALL';
 
 export function ServicesPage() {
   const queryClient = useQueryClient();
+  const perms = usePermissions();
   const [kindFilter, setKindFilter] = useState<KindFilter>('INDIVIDUAL');
   const [categoryFilter, setCategoryFilter] = useState<ServiceCategory | 'ALL'>('ALL');
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -83,19 +85,21 @@ export function ServicesPage() {
             Servicios individuales de estética, higiene y spa disponibles para reserva.
           </Typography>
         </Box>
-        <Stack direction="row" spacing={1.5}>
-          <Button variant="outlined" color="primary" disabled>
-            Ajustar precios
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<AddRoundedIcon />}
-            onClick={openCreate}
-          >
-            Agregar servicio
-          </Button>
-        </Stack>
+        {perms.canManageCatalog ? (
+          <Stack direction="row" spacing={1.5}>
+            <Button variant="outlined" color="primary" disabled>
+              Ajustar precios
+            </Button>
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<AddRoundedIcon />}
+              onClick={openCreate}
+            >
+              Agregar servicio
+            </Button>
+          </Stack>
+        ) : null}
       </Stack>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 3 }}>
@@ -159,7 +163,7 @@ export function ServicesPage() {
           }}
         >
           {data.content.map((s) => (
-            <ServiceCard key={s.id} service={s} onEdit={openEdit} />
+            <ServiceCard key={s.id} service={s} onEdit={perms.canManageCatalog ? openEdit : undefined} />
           ))}
         </Box>
       )}
