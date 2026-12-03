@@ -1,0 +1,60 @@
+// Pipeline del front de PetStyle. Jobs: petstyle-front-test (rama test) y petstyle-front-prod (rama prod).
+pipeline {
+    agent any
+    options { disableConcurrentBuilds() }
+    environment {
+        PROJECT     = 'front'
+        PROJECT_DIR = 'app/client'
+    }
+    stages {
+        stage('Resolver ambiente') {
+            steps {
+                script {
+                    def branch = (env.GIT_BRANCH ?: env.BRANCH_NAME ?: '')
+                        .replaceFirst(/^refs\/heads\//, '')
+                        .replaceFirst(/^origin\//, '')
+                        .trim()
+                    if (!['test', 'prod'].contains(branch)) {
+                        error("Rama no soportada para deploy: '${branch}'. Solo 'test' o 'prod'.")
+                    }
+                    env.DEPLOY_ENV           = branch
+                    env.COMPOSE_PROJECT_NAME = "petstyle-${env.PROJECT}-${branch}"
+                    env.ENV_CREDENTIAL_ID    = "petstyle_${env.PROJECT}_${branch}_env"
+                    echo "Ambiente: ${env.DEPLOY_ENV} | Proyecto compose: ${env.COMPOSE_PROJECT_NAME} | Credencial: ${env.ENV_CREDENTIAL_ID}"
+                }
+            }
+        }
+        stage('Cargar .env') {
+            steps {
+                withCredentials([file(credentialsId: env.ENV_CREDENTIAL_ID, variable: 'ENV_FILE')]) {
+                    sh 'cp "$ENV_FILE" "$PROJECT_DIR/.env" && chmod 600 "$PROJECT_DIR/.env"'
+                }
+            }
+        }
+        stage('Construir imagen') {
+            steps {
+                // El build (npm ci + tsc + vite build) falla si hay errores de tipos
+                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $PROJECT_DIR/docker-compose.yml --env-file $PROJECT_DIR/.env build'
+            }
+        }
+        stage('Desplegar') {
+            steps {
+                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $PROJECT_DIR/docker-compose.yml --env-file $PROJECT_DIR/.env up -d --remove-orphans'
+            }
+        }
+        stage('Verificar') {
+            steps {
+                sh '''
+                    sleep 3
+                    docker exec petstyle-front-$DEPLOY_ENV wget -q -O /dev/null http://127.0.0.1/ \
+                      && echo "petstyle-front-$DEPLOY_ENV responde"
+                '''
+            }
+        }
+    }
+    post {
+        always  { sh 'rm -f "$PROJECT_DIR/.env"' }
+        success { echo "Front '${env.DEPLOY_ENV}' desplegado." }
+        failure { echo "Fallo el deploy del front '${env.DEPLOY_ENV}'. Revisa los logs." }
+    }
+}

@@ -1,0 +1,38 @@
+# Base de datos de PetStyle. Un contenedor por ambiente:
+#   petstyle-db-test  -> solo red interna (sin puertos en el host)
+#   petstyle-db-prod  -> publica el unico 3306 de la EC2 (docker-compose.prod.yml)
+services:
+  petstyle-db:
+    image: petstyle-db:${ENV_STAGE:?ENV_STAGE requerido}
+    build:
+      context: .
+    container_name: petstyle-db-${ENV_STAGE:?ENV_STAGE requerido}
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${ENV_DB_NAME:?}
+      MYSQL_USER: ${ENV_DB_USER:?}
+      MYSQL_PASSWORD: ${ENV_DB_PASS:?}
+      MYSQL_ROOT_PASSWORD: ${ENV_DB_ROOT_PASS:?}
+      MYSQL_ROOT_HOST: localhost
+      TZ: America/Mexico_City
+    expose:
+      - "3306"
+    volumes:
+      - data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+    mem_limit: 448m
+    networks:
+      - backend
+
+volumes:
+  data:
+    name: petstyle-db-${ENV_STAGE:?}-data
+
+networks:
+  backend:
+    name: petstyle-${ENV_STAGE:?}-net
+    external: true

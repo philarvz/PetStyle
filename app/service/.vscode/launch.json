@@ -1,0 +1,14 @@
+{
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Spring Boot-PetStyleApplication<petstyle>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "mx.petstyle.PetStyleApplication",
+            "projectName": "petstyle",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env"
+        }
+    ]
+}

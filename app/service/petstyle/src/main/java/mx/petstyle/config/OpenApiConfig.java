@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 public class OpenApiConfig {
 
     @Bean
-    public OpenAPI petStyleOpenAPI() {
+    OpenAPI petStyleOpenAPI() {
         final String schemeName = "bearerAuth";
         return new OpenAPI()
                 .info(new Info()

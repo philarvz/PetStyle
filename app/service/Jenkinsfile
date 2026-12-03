@@ -1,0 +1,96 @@
+// Pipeline de la API de PetStyle. Jobs: petstyle-api-test (rama test) y petstyle-api-prod (rama prod).
+pipeline {
+    agent any
+    options { disableConcurrentBuilds() }
+    environment {
+        PROJECT     = 'api'
+        PROJECT_DIR = 'app/service'
+    }
+    stages {
+        stage('Resolver ambiente') {
+            steps {
+                script {
+                    def branch = (env.GIT_BRANCH ?: env.BRANCH_NAME ?: '')
+                        .replaceFirst(/^refs\/heads\//, '')
+                        .replaceFirst(/^origin\//, '')
+                        .trim()
+                    if (!['test', 'prod'].contains(branch)) {
+                        error("Rama no soportada para deploy: '${branch}'. Solo 'test' o 'prod'.")
+                    }
+                    env.DEPLOY_ENV           = branch
+                    env.COMPOSE_PROJECT_NAME = "petstyle-${env.PROJECT}-${branch}"
+                    env.ENV_CREDENTIAL_ID    = "petstyle_${env.PROJECT}_${branch}_env"
+                    echo "Ambiente: ${env.DEPLOY_ENV} | Proyecto compose: ${env.COMPOSE_PROJECT_NAME} | Credencial: ${env.ENV_CREDENTIAL_ID}"
+                }
+            }
+        }
+        stage('Cargar .env') {
+            steps {
+                withCredentials([file(credentialsId: env.ENV_CREDENTIAL_ID, variable: 'ENV_FILE')]) {
+                    sh 'cp "$ENV_FILE" "$PROJECT_DIR/.env" && chmod 600 "$PROJECT_DIR/.env"'
+                }
+            }
+        }
+        stage('Esperar BD') {
+            steps {
+                // El job de la BD del mismo ambiente puede estar corriendo en paralelo (mismo webhook)
+                sh '''
+                    for i in $(seq 1 60); do
+                      STATUS=$(docker inspect -f '{{.State.Health.Status}}' petstyle-db-$DEPLOY_ENV 2>/dev/null || echo ausente)
+                      [ "$STATUS" = "healthy" ] && { echo "petstyle-db-$DEPLOY_ENV healthy"; exit 0; }
+                      echo "Esperando petstyle-db-$DEPLOY_ENV ($STATUS)..."; sleep 10
+                    done
+                    exit 1
+                '''
+            }
+        }
+        stage('Pruebas') {
+            steps {
+                // mvn test dentro de un contenedor, conectado a la BD del ambiente
+                sh '''
+                    set -a; . "$PROJECT_DIR/.env"; set +a
+                    docker run --rm --network "petstyle-$DEPLOY_ENV-net" \
+                      -v petstyle-maven-cache:/root/.m2 \
+                      -v "$WORKSPACE/$PROJECT_DIR/petstyle":/src:ro \
+                      -e DC_SPRING_PROFILE="$ENV_SPRING_PROFILE" \
+                      -e DC_DB_HOST="$ENV_DB_HOST" -e DC_DB_PORT="$ENV_DB_PORT" \
+                      -e DC_DB_NAME="$ENV_DB_NAME" -e DC_DB_USER="$ENV_DB_USER" -e DC_DB_PASS="$ENV_DB_PASS" \
+                      -e DC_JWT_SECRET="$ENV_JWT_SECRET" \
+                      -e DC_CORS_ALLOWED_ORIGINS="$ENV_CORS_ALLOWED_ORIGINS" \
+                      -e MAVEN_OPTS="-Xmx384m" \
+                      maven:3.9-eclipse-temurin-21 \
+                      sh -c 'cp -r /src /work && cd /work && mvn -B -q test'
+                '''
+            }
+        }
+        stage('Construir imagen') {
+            steps {
+                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $PROJECT_DIR/docker-compose.yml --env-file $PROJECT_DIR/.env build'
+            }
+        }
+        stage('Desplegar') {
+            steps {
+                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $PROJECT_DIR/docker-compose.yml --env-file $PROJECT_DIR/.env up -d --remove-orphans'
+            }
+        }
+        stage('Verificar') {
+            steps {
+                sh '''
+                    for i in $(seq 1 36); do
+                      if docker logs petstyle-api-$DEPLOY_ENV 2>&1 | grep -q 'Started .* in '; then
+                        echo "petstyle-api-$DEPLOY_ENV arriba"; exit 0
+                      fi
+                      sleep 5
+                    done
+                    docker logs --tail 60 petstyle-api-$DEPLOY_ENV
+                    exit 1
+                '''
+            }
+        }
+    }
+    post {
+        always  { sh 'rm -f "$PROJECT_DIR/.env"' }
+        success { echo "API '${env.DEPLOY_ENV}' desplegada." }
+        failure { echo "Fallo el deploy de la API '${env.DEPLOY_ENV}'. Revisa los logs." }
+    }
+}

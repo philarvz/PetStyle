@@ -1,9 +1,18 @@
 import { Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AxiosError } from 'axios';
 import { api } from '@/api/client';
-import { useAuth } from '@/auth/AuthContext';
+import { useAuth, type AuthUser } from '@/auth/AuthContext';
 import { palette } from '@/theme';
+
+type LoginData = {
+  data: {
+    accessToken: string;
+    refreshToken: string;
+    user: AuthUser & { id: number; avatarUrl: string | null; active: boolean };
+  };
+};
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -18,18 +27,17 @@ export function LoginPage() {
     setLoading(true);
     setError(null);
     try {
-      const { data } = await api.post<{ data: { accessToken: string } }>('/auth/login', {
-        email,
-        password,
-      });
-      login(data.data.accessToken, {
-        email,
-        name: email.split('@')[0],
-        role: 'ESTILISTA',
+      const { data } = await api.post<LoginData>('/auth/login', { email, password });
+      const { accessToken, user } = data.data;
+      login(accessToken, {
+        email: user.email,
+        name: user.name,
+        role: user.role,
       });
       navigate('/');
-    } catch {
-      setError('Credenciales inválidas.');
+    } catch (err) {
+      const axiosErr = err as AxiosError<{ message?: string }>;
+      setError(axiosErr.response?.data?.message ?? 'No fue posible iniciar sesión.');
     } finally {
       setLoading(false);
     }
