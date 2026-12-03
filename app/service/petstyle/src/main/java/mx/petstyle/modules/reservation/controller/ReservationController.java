@@ -2,6 +2,7 @@ package mx.petstyle.modules.reservation.controller;
 
 import jakarta.validation.Valid;
 import mx.petstyle.kernel.ApiResponse;
+import mx.petstyle.kernel.CurrentUser;
 import mx.petstyle.modules.reservation.dto.ConfirmReservationsRequest;
 import mx.petstyle.modules.reservation.dto.ReservationDTO;
 import mx.petstyle.modules.reservation.dto.SaveReservationRequest;
@@ -28,9 +29,11 @@ import java.util.Map;
 public class ReservationController {
 
     private final ReservationService service;
+    private final CurrentUser currentUser;
 
-    public ReservationController(ReservationService service) {
+    public ReservationController(ReservationService service, CurrentUser currentUser) {
         this.service = service;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
@@ -39,7 +42,12 @@ public class ReservationController {
             @RequestParam(required = false) ReservationStatus status
     ) {
         LocalDate day = date != null ? date : LocalDate.now();
-        var items = service.listForDay(day, status).stream().map(ReservationDTO::from).toList();
+        Long stylistScope = currentUser.stylistIdForScopedView();
+        var items = service.listForDay(day, status).stream()
+                .filter(r -> stylistScope == null
+                        || (r.getStylist() != null && stylistScope.equals(r.getStylist().getId())))
+                .map(ReservationDTO::from)
+                .toList();
         return ResponseEntity.ok(ApiResponse.ok("Reservaciones", items));
     }
 
@@ -49,9 +57,22 @@ public class ReservationController {
                 ApiResponse.ok("Reservaciones pendientes", Map.of("count", service.countPending())));
     }
 
+    @GetMapping("/history")
+    public ResponseEntity<ApiResponse> history(
+            @RequestParam(defaultValue = "30") int days
+    ) {
+        Long stylistScope = currentUser.stylistIdForScopedView();
+        var items = service.history(days).stream()
+                .filter(r -> stylistScope == null
+                        || (r.getStylist() != null && stylistScope.equals(r.getStylist().getId())))
+                .map(ReservationDTO::from)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.ok("Historial de reservaciones", items));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse> get(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok("Reservacion", ReservationDTO.from(service.get(id))));
+        return ResponseEntity.ok(ApiResponse.ok("Reservación", ReservationDTO.from(service.get(id))));
     }
 
     @PostMapping
@@ -59,7 +80,7 @@ public class ReservationController {
         var created = service.create(body);
         // Recarga con fetch joins para que el DTO no dispare lazy fuera del tx.
         var dto = ReservationDTO.from(service.get(created.getId()));
-        return ResponseEntity.status(201).body(ApiResponse.created("Reservacion creada", dto));
+        return ResponseEntity.status(201).body(ApiResponse.created("Reservación creada", dto));
     }
 
     @PutMapping("/{id}")
@@ -67,7 +88,7 @@ public class ReservationController {
                                               @Valid @RequestBody SaveReservationRequest body) {
         service.update(id, body);
         var dto = ReservationDTO.from(service.get(id));
-        return ResponseEntity.ok(ApiResponse.ok("Reservacion actualizada", dto));
+        return ResponseEntity.ok(ApiResponse.ok("Reservación actualizada", dto));
     }
 
     @PatchMapping("/{id}/status")
@@ -91,6 +112,6 @@ public class ReservationController {
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse> delete(@PathVariable Long id) {
         service.delete(id);
-        return ResponseEntity.ok(ApiResponse.ok("Reservacion eliminada", null));
+        return ResponseEntity.ok(ApiResponse.ok("Reservación eliminada", null));
     }
 }

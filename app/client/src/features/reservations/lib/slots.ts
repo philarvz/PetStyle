@@ -22,16 +22,42 @@ export type SlotItem =
   | { kind: 'reservation'; startMin: number; endMin: number; reservation: Reservation }
   | { kind: 'free'; startMin: number; endMin: number };
 
+export type BuildTimelineOptions = {
+  minFreeMin?: number;
+  /**
+   * Minutos desde medianoche de la hora actual. Si se pasa, los huecos libres
+   * cuyo rango ya haya pasado se omiten y los que arrancaron antes de ahora
+   * se recortan para empezar justo en `nowMin`. Para fechas futuras se debe
+   * pasar `null`/`undefined`.
+   */
+  nowMin?: number | null;
+  /**
+   * Si la fecha visible ya quedó en el pasado (ayer o antes), no tiene
+   * sentido mostrar huecos libres: solo se devuelven las reservaciones.
+   */
+  isPastDay?: boolean;
+};
+
 /**
  * Para una estacion dada, intercala citas confirmadas con los huecos libres
  * entre su opening_time y closing_time (RF-RSV-04 / RN-09). Los huecos con
  * menos de MIN_FREE minutos se omiten para no saturar la columna.
+ *
+ * Cuando se mira el dia de hoy (`nowMin` definido) los huecos que ya pasaron
+ * se filtran y los que estan en curso se recortan al momento actual, para que
+ * no se ofrezcan horarios que ya no se pueden agendar.
  */
 export function buildStationTimeline(
   station: Station,
   reservationsOfStation: Reservation[],
-  minFreeMin = 15,
+  opts: BuildTimelineOptions | number = {},
 ): SlotItem[] {
+  const options: BuildTimelineOptions =
+    typeof opts === 'number' ? { minFreeMin: opts } : opts;
+  const minFreeMin = options.minFreeMin ?? 15;
+  const nowMin = options.nowMin ?? null;
+  const isPastDay = options.isPastDay ?? false;
+
   const open = parseLocalTime(station.openingTime);
   const close = parseLocalTime(station.closingTime);
 
@@ -47,7 +73,7 @@ export function buildStationTimeline(
   let cursor = open;
   for (const slot of sorted) {
     if (slot.startMin > cursor && slot.startMin - cursor >= minFreeMin) {
-      items.push({ kind: 'free', startMin: cursor, endMin: slot.startMin });
+      pushFree(items, cursor, slot.startMin, minFreeMin, nowMin, isPastDay);
     }
     items.push({
       kind: 'reservation',
@@ -58,9 +84,28 @@ export function buildStationTimeline(
     cursor = Math.max(cursor, slot.endMin);
   }
   if (close - cursor >= minFreeMin) {
-    items.push({ kind: 'free', startMin: cursor, endMin: close });
+    pushFree(items, cursor, close, minFreeMin, nowMin, isPastDay);
   }
   return items;
+}
+
+function pushFree(
+  items: SlotItem[],
+  startMin: number,
+  endMin: number,
+  minFreeMin: number,
+  nowMin: number | null,
+  isPastDay: boolean,
+) {
+  if (isPastDay) return;
+  if (nowMin == null) {
+    items.push({ kind: 'free', startMin, endMin });
+    return;
+  }
+  if (endMin <= nowMin) return;
+  const effectiveStart = Math.max(startMin, nowMin);
+  if (endMin - effectiveStart < minFreeMin) return;
+  items.push({ kind: 'free', startMin: effectiveStart, endMin });
 }
 
 export function formatMinutes(min: number): string {

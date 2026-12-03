@@ -38,7 +38,9 @@ import {
   notifyTutor,
   updateStageNotes,
 } from '../api';
-import type { Reservation, ReservationStage } from '@/features/reservations/types';
+import { NotificationTimeline } from '@/features/notifications/components/NotificationTimeline';
+import { decodeTrackingSlug } from '../lib/slug';
+import type { ReservationStage } from '@/features/reservations/types';
 
 const STAGE_STATUS_LABEL: Record<ReservationStage['status'], string> = {
   PENDIENTE: 'Pendiente',
@@ -60,20 +62,21 @@ function fmtTime(iso: string | null): string {
 export function TrackingDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { code } = useParams();
+  const { slug } = useParams();
+  const reservationId = decodeTrackingSlug(slug);
   const [toast, setToast] = useState<{ msg: string; severity: 'success' | 'error' | 'info' } | null>(
     null,
   );
   const [generalNote, setGeneralNote] = useState('');
   const [generalNoteStageId, setGeneralNoteStageId] = useState<number | null>(null);
 
-  // Buscamos por code — en Fase A el listado va por dia. Aqui listamos un
-  // rango amplio (3 dias atras/adelante) y filtramos por code.
+  // El slug de la URL decodea al id numerico. Escaneamos ±3 dias para
+  // encontrar la reservacion correspondiente (el listado va por fecha).
   const reservationQuery = useQuery({
-    queryKey: ['tracking-detail', code],
+    queryKey: ['tracking-detail', reservationId],
     queryFn: async () => {
+      if (reservationId == null) return null;
       const today = new Date();
-      const found: Reservation[] = [];
       for (let offset = -3; offset <= 3; offset++) {
         const d = new Date(today);
         d.setDate(d.getDate() + offset);
@@ -81,12 +84,13 @@ export function TrackingDetailPage() {
           d.getDate(),
         ).padStart(2, '0')}`;
         const items = await listReservations({ date: iso });
-        for (const r of items) if (r.code === code) found.push(r);
+        const match = items.find((r) => r.id === reservationId);
+        if (match) return match;
       }
-      return found[0] ?? null;
+      return null;
     },
     refetchInterval: REALTIME_POLL_INTERVAL_MS,
-    enabled: !!code,
+    enabled: reservationId != null,
   });
 
   const r = reservationQuery.data;
@@ -104,6 +108,7 @@ export function TrackingDetailPage() {
     queryClient.invalidateQueries({ queryKey: ['tracking-board'] });
     queryClient.invalidateQueries({ queryKey: ['reservations'] });
     queryClient.invalidateQueries({ queryKey: ['reservations', 'pending-count'] });
+    if (r) queryClient.invalidateQueries({ queryKey: ['notifications', r.id] });
   };
 
   const checkInMutation = useMutation({
@@ -161,7 +166,7 @@ export function TrackingDetailPage() {
   if (!r) {
     return (
       <Alert severity="info">
-        No se encontró la reservación {code}. Verifica el código o consulta el{' '}
+        No se encontró la reservación. Verifica el enlace o consulta el{' '}
         <MuiLink component={RouterLink} to="/seguimiento">
           tablero
         </MuiLink>
@@ -338,7 +343,7 @@ export function TrackingDetailPage() {
             </Typography>
             {r.stages.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
-                Aún sin check-in. Al registrar el ingreso se generarán las 4 etapas estándar.
+                Aún sin check-in. Al registrar el ingreso se generarán las etapas estándar.
               </Typography>
             ) : (
               <Table size="small">
@@ -462,6 +467,10 @@ export function TrackingDetailPage() {
             </CardContent>
           </Card>
         </Stack>
+      </Box>
+
+      <Box sx={{ mt: 3 }}>
+        <NotificationTimeline reservationId={r.id} />
       </Box>
 
       <Snackbar

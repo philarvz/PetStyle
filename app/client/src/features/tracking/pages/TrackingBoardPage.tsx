@@ -15,6 +15,7 @@ import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlin
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
+import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
 import {
   DndContext,
   PointerSensor,
@@ -27,6 +28,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { palette } from '@/theme';
 import { REALTIME_POLL_INTERVAL_MS } from '@/api/queryClient';
+import { usePermissions } from '@/auth/permissions';
 import {
   advanceReservation,
   checkInReservation,
@@ -35,6 +37,7 @@ import {
 } from '../api';
 import { BOARD_COLUMNS, type BoardColumnKey } from '../types';
 import { TrackingColumn } from '../components/TrackingColumn';
+import { encodeTrackingSlug } from '../lib/slug';
 import type { Reservation } from '@/features/reservations/types';
 
 function todayIso(): string {
@@ -61,6 +64,7 @@ function columnOf(r: Reservation): BoardColumnKey {
 
 export function TrackingBoardPage() {
   const navigate = useNavigate();
+  const perms = usePermissions();
   const queryClient = useQueryClient();
   const [date, setDate] = useState(todayIso());
   const [toast, setToast] = useState<{ msg: string; severity: 'success' | 'error' | 'info' } | null>(
@@ -114,18 +118,47 @@ export function TrackingBoardPage() {
     }),
   );
 
+  // Para la vista de hoy ocultamos las citas que todavia no deberian
+  // mostrarse (status pendiente y hora futura) — esas aparecen abajo en
+  // la banda "Próximas". Para vistas de fechas pasadas no filtramos.
+  const now = new Date();
+  const viewingToday = date === todayIso();
+
+  const activeReservations = useMemo(
+    () =>
+      (boardQuery.data ?? []).filter((r) => {
+        if (!viewingToday) return true;
+        const started = r.status === 'EN_CURSO' || r.status === 'LISTA';
+        if (started) return true;
+        return new Date(r.startAt) <= now;
+      }),
+    [boardQuery.data, viewingToday, now],
+  );
+
+  const upcomingToday = useMemo(
+    () =>
+      viewingToday
+        ? (boardQuery.data ?? []).filter(
+            (r) =>
+              (r.status === 'PENDIENTE' || r.status === 'CONFIRMADA') &&
+              new Date(r.startAt) > now,
+          )
+        : [],
+    [boardQuery.data, viewingToday, now],
+  );
+
   const byColumn = useMemo(() => {
     const map: Record<BoardColumnKey, Reservation[]> = {
       Recepcion: [],
-      Bano: [],
+      'Baño': [],
       'Corte y Secado': [],
       'Listo para entrega': [],
     };
-    for (const r of boardQuery.data ?? []) {
+    for (const r of activeReservations) {
       map[columnOf(r)].push(r);
     }
     return map;
-  }, [boardQuery.data]);
+  }, [activeReservations]);
 
   const readyUnnotified = useMemo(
     () => (boardQuery.data ?? []).filter((r) => r.status === 'LISTA' && !r.notifiedAt).length,
@@ -146,7 +179,7 @@ export function TrackingBoardPage() {
 
     const positions: BoardColumnKey[] = [
       'Recepcion',
-      'Bano',
+      'Baño',
       'Corte y Secado',
       'Listo para entrega',
     ];
@@ -171,7 +204,7 @@ export function TrackingBoardPage() {
     }
   };
 
-  const openDetail = (code: string) => navigate(`/seguimiento/${code}`);
+  const openDetail = (id: number) => navigate(`/seguimiento/${encodeTrackingSlug(id)}`);
 
   // CheckIn rapido para reservaciones aun sin stages (confirmadas por confirmar hoy).
   const needCheckInCount = (boardQuery.data ?? []).filter(
@@ -211,14 +244,16 @@ export function TrackingBoardPage() {
           >
             Avisar entregas
           </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<AddRoundedIcon />}
-            onClick={() => navigate('/reservaciones')}
-          >
-            Registrar ingreso
-          </Button>
+          {perms.canManageReservations ? (
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<AddRoundedIcon />}
+              onClick={() => navigate('/reservaciones')}
+            >
+              Registrar ingreso
+            </Button>
+          ) : null}
         </Stack>
       </Stack>
 
@@ -230,10 +265,19 @@ export function TrackingBoardPage() {
           type="date"
           size="small"
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={(e) => {
+            const t = todayIso();
+            const v = e.target.value || t;
+            setDate(v > t ? t : v);
+          }}
+          inputProps={{ max: todayIso() }}
           InputLabelProps={{ shrink: true }}
         />
-        <IconButton size="small" onClick={() => setDate((d) => shiftIso(d, 1))}>
+        <IconButton
+          size="small"
+          disabled={date >= todayIso()}
+          onClick={() => setDate((d) => shiftIso(d, 1))}
+        >
           <ChevronRightRoundedIcon />
         </IconButton>
         <Button size="small" onClick={() => setDate(todayIso())} sx={{ textTransform: 'none' }}>
@@ -260,7 +304,17 @@ export function TrackingBoardPage() {
         </Stack>
       ) : (
         <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-          <Box sx={{ display: 'flex', gap: 2, overflowX: 'auto', pb: 2, alignItems: 'flex-start' }}>
+          <Box
+            sx={{
+              display: 'flex',
+              gap: 2,
+              pb: 2,
+              alignItems: 'stretch',
+              width: '100%',
+              overflowX: { xs: 'auto', md: 'hidden' },
+              scrollSnapType: { xs: 'x mandatory', md: 'none' },
+            }}
+          >
             {BOARD_COLUMNS.map((c) => (
               <TrackingColumn
                 key={c.key}
@@ -273,6 +327,71 @@ export function TrackingBoardPage() {
             ))}
           </Box>
         </DndContext>
+      )}
+
+      {upcomingToday.length > 0 && (
+        <Box
+          sx={{
+            mt: 3,
+            p: 2.5,
+            borderRadius: 3,
+            bgcolor: palette.sidebarBg,
+            border: `1px solid ${palette.sidebarBorder}`,
+          }}
+        >
+          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
+            <AccessTimeRoundedIcon sx={{ color: palette.inkMuted, fontSize: 18 }} />
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              Próximas citas del día
+            </Typography>
+            <Chip
+              size="small"
+              label={upcomingToday.length}
+              sx={{ bgcolor: palette.white, fontWeight: 700 }}
+            />
+          </Stack>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
+            Aparecerán en el tablero conforme llegue su horario.
+          </Typography>
+          <Stack
+            direction="row"
+            spacing={1.5}
+            sx={{ overflowX: 'auto', pb: 0.5 }}
+          >
+            {upcomingToday
+              .slice()
+              .sort((a, b) => a.startAt.localeCompare(b.startAt))
+              .map((r) => (
+                <Box
+                  key={r.id}
+                  sx={{
+                    minWidth: 220,
+                    px: 2,
+                    py: 1.5,
+                    borderRadius: 2,
+                    bgcolor: palette.white,
+                    border: `1px solid ${palette.sidebarBorder}`,
+                  }}
+                >
+                  <Typography
+                    variant="body2"
+                    sx={{ fontFamily: 'Red Hat Mono, monospace', fontWeight: 700 }}
+                  >
+                    {new Date(r.startAt).toLocaleTimeString('es-MX', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.25 }}>
+                    {r.petName}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {r.stationName} · {r.stylistName}
+                  </Typography>
+                </Box>
+              ))}
+          </Stack>
+        </Box>
       )}
 
       <Snackbar

@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { palette } from '@/theme';
 import { REALTIME_POLL_INTERVAL_MS } from '@/api/queryClient';
+import { usePermissions } from '@/auth/permissions';
 import {
   confirmReservations,
   createReservation,
@@ -27,6 +28,8 @@ import {
 } from '../api';
 import { StationColumn } from '../components/StationColumn';
 import { NewAppointmentDialog } from '../components/NewAppointmentDialog';
+import { HistoryPanel } from '../components/HistoryPanel';
+import { Tab, Tabs } from '@mui/material';
 import { toLocalIso } from '../lib/slots';
 
 function todayIso(): string {
@@ -59,7 +62,15 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('es-MX', {
 
 export function ReservationsPage() {
   const queryClient = useQueryClient();
+  const perms = usePermissions();
+  const [tab, setTab] = useState<'today' | 'history'>('today');
   const [date, setDate] = useState<string>(todayIso());
+
+  const viewingToday = date === todayIso();
+  const nowMin = (() => {
+    const n = new Date();
+    return n.getHours() * 60 + n.getMinutes();
+  })();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogDefaults, setDialogDefaults] =
     useState<{ stationId?: number; startAt?: string } | undefined>(undefined);
@@ -174,81 +185,111 @@ export function ReservationsPage() {
               fontWeight: 700,
             }}
           />
-          <Button
-            variant="outlined"
-            color="primary"
-            startIcon={<CheckCircleOutlineRoundedIcon />}
-            onClick={() => confirmMutation.mutate()}
-            disabled={pendingCount === 0 || confirmMutation.isPending}
-          >
-            Confirmar citas
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<AddRoundedIcon />}
-            onClick={openCreateFresh}
-          >
-            Nueva cita
-          </Button>
+          {perms.canViewRevenueData ? (
+            <Button
+              variant="outlined"
+              color="primary"
+              startIcon={<CheckCircleOutlineRoundedIcon />}
+              onClick={() => confirmMutation.mutate()}
+              disabled={pendingCount === 0 || confirmMutation.isPending}
+            >
+              Confirmar citas
+            </Button>
+          ) : null}
+          {perms.canManageReservations ? (
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<AddRoundedIcon />}
+              onClick={openCreateFresh}
+            >
+              Nueva cita
+            </Button>
+          ) : null}
         </Stack>
       </Stack>
 
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
-        <IconButton onClick={() => setDate((d) => shiftIso(d, -1))} size="small">
-          <ChevronLeftRoundedIcon />
-        </IconButton>
-        <TextField
-          type="date"
-          size="small"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          InputLabelProps={{ shrink: true }}
-        />
-        <IconButton onClick={() => setDate((d) => shiftIso(d, 1))} size="small">
-          <ChevronRightRoundedIcon />
-        </IconButton>
-        <Button
-          size="small"
-          onClick={() => setDate(todayIso())}
-          sx={{ textTransform: 'none' }}
-        >
-          Hoy
-        </Button>
-      </Stack>
+      <Tabs
+        value={tab}
+        onChange={(_, v) => setTab(v as 'today' | 'history')}
+        sx={{
+          mb: 2,
+          borderBottom: `1px solid ${palette.sidebarBorder}`,
+        }}
+      >
+        <Tab value="today" label="Agenda del día" />
+        <Tab value="history" label="Historial" />
+      </Tabs>
 
-      {errorMsg && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {errorMsg}
-        </Alert>
-      )}
-
-      {loading ? (
-        <Stack alignItems="center" sx={{ py: 6 }}>
-          <CircularProgress />
-        </Stack>
+      {tab === 'history' ? (
+        <HistoryPanel />
       ) : (
-        <Box
-          sx={{
-            display: 'flex',
-            gap: 2,
-            overflowX: 'auto',
-            pb: 2,
-            alignItems: 'flex-start',
-          }}
-        >
-          {stations.map((s) => (
-            <StationColumn
-              key={s.id}
-              station={s}
-              reservations={reservationsByStation.get(s.id) ?? []}
-              onCreateInSlot={openCreateInSlot}
+        <>
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+            <IconButton onClick={() => setDate((d) => shiftIso(d, -1))} size="small">
+              <ChevronLeftRoundedIcon />
+            </IconButton>
+            <TextField
+              type="date"
+              size="small"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              InputLabelProps={{ shrink: true }}
             />
-          ))}
-          {stations.length === 0 && (
-            <Alert severity="info">No hay estaciones activas configuradas.</Alert>
+            <IconButton onClick={() => setDate((d) => shiftIso(d, 1))} size="small">
+              <ChevronRightRoundedIcon />
+            </IconButton>
+            <Button
+              size="small"
+              onClick={() => setDate(todayIso())}
+              sx={{ textTransform: 'none' }}
+            >
+              Hoy
+            </Button>
+          </Stack>
+
+          {errorMsg && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {errorMsg}
+            </Alert>
           )}
-        </Box>
+
+          {loading ? (
+            <Stack alignItems="center" sx={{ py: 6 }}>
+              <CircularProgress />
+            </Stack>
+          ) : (
+            <Box
+              sx={{
+                display: 'flex',
+                gap: 2,
+                overflowX: 'auto',
+                pb: 2,
+                alignItems: 'flex-start',
+                scrollSnapType: { xs: 'x mandatory', md: 'none' },
+                '& > *': {
+                  scrollSnapAlign: { xs: 'start', md: 'none' },
+                  minWidth: { xs: '85%', sm: 320 },
+                  flexShrink: 0,
+                },
+              }}
+            >
+              {stations.map((s) => (
+                <StationColumn
+                  key={s.id}
+                  station={s}
+                  reservations={reservationsByStation.get(s.id) ?? []}
+                  onCreateInSlot={openCreateInSlot}
+                  nowMin={viewingToday ? nowMin : null}
+                  isPastDay={date < todayIso()}
+                />
+              ))}
+              {stations.length === 0 && (
+                <Alert severity="info">No hay estaciones activas configuradas.</Alert>
+              )}
+            </Box>
+          )}
+        </>
       )}
 
       <NewAppointmentDialog

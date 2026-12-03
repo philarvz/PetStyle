@@ -7,6 +7,7 @@ import {
   Typography,
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import { usePermissions } from '@/auth/permissions';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
@@ -24,6 +25,7 @@ import { listServices } from '@/features/services/api';
 
 export function PackagesPage() {
   const queryClient = useQueryClient();
+  const perms = usePermissions();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<CatalogPackage | null>(null);
 
@@ -64,22 +66,24 @@ export function PackagesPage() {
             Configura tarifas, duración por raza y servicios adicionales disponibles para reserva.
           </Typography>
         </Box>
-        <Stack direction="row" spacing={1.5}>
-          <Button variant="outlined" color="primary" disabled>
-            Nuevo servicio
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<AddRoundedIcon />}
-            onClick={() => {
-              setEditing(null);
-              setDialogOpen(true);
-            }}
-          >
-            Crear paquete
-          </Button>
-        </Stack>
+        {perms.canManageCatalog ? (
+          <Stack direction="row" spacing={1.5}>
+            <Button variant="outlined" color="primary" disabled>
+              Nuevo servicio
+            </Button>
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<AddRoundedIcon />}
+              onClick={() => {
+                setEditing(null);
+                setDialogOpen(true);
+              }}
+            >
+              Crear paquete
+            </Button>
+          </Stack>
+        ) : null}
       </Stack>
 
       {packagesQuery.isLoading && (
@@ -104,12 +108,19 @@ export function PackagesPage() {
             <PackageCard
               key={p.id}
               package_={p}
-              onEdit={(pkg) => {
-                setEditing(pkg);
-                setDialogOpen(true);
-              }}
-              onToggleFeatured={(pkg) =>
-                featuredMutation.mutate({ id: pkg.id, featured: !pkg.featured })
+              onEdit={
+                perms.canManageCatalog
+                  ? (pkg) => {
+                      setEditing(pkg);
+                      setDialogOpen(true);
+                    }
+                  : undefined
+              }
+              onToggleFeatured={
+                perms.canManageCatalog
+                  ? (pkg) =>
+                      featuredMutation.mutate({ id: pkg.id, featured: !pkg.featured })
+                  : undefined
               }
             />
           ))}

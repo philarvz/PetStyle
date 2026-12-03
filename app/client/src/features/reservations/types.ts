@@ -65,6 +65,8 @@ export type Stylist = {
   name: string;
   photoUrl: string | null;
   active: boolean;
+  userId?: number | null;
+  userEmail?: string | null;
 };
 
 export type Station = {

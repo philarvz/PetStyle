@@ -1,16 +1,30 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { SESSION_EXPIRED_EVENT } from '@/api/client';
+import { isTokenExpired, readTokenExpiration } from './jwt';
 
 export type AuthUser = {
   email: string;
   name: string;
   role: string;
+  mustChangePassword?: boolean;
 };
 
 type AuthContextValue = {
   user: AuthUser | null;
   token: string | null;
+  sessionExpired: boolean;
   login: (token: string, user: AuthUser) => void;
   logout: () => void;
+  markPasswordChanged: () => void;
+  acknowledgeSessionExpired: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -24,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const raw = localStorage.getItem(USER_KEY);
     return raw ? (JSON.parse(raw) as AuthUser) : null;
   });
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     if (token) localStorage.setItem(TOKEN_KEY, token);
@@ -35,20 +50,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else localStorage.removeItem(USER_KEY);
   }, [user]);
 
+  useEffect(() => {
+    const onExpired = () => setSessionExpired(true);
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, []);
+
+  // Si al cargar o al refocus de la ventana el access token esta vencido,
+  // disparamos el mismo flujo sin esperar un 401 del backend.
+  useEffect(() => {
+    if (!token) return;
+    if (isTokenExpired(token)) {
+      setSessionExpired(true);
+      return;
+    }
+    const exp = readTokenExpiration(token);
+    if (!exp) return;
+    const delay = Math.max(1000, exp - Date.now() + 500);
+    const t = setTimeout(() => setSessionExpired(true), delay);
+    return () => clearTimeout(t);
+  }, [token]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      if (token && isTokenExpired(token)) {
+        setSessionExpired(true);
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [token]);
+
+  const logout = useCallback(() => {
+    setToken(null);
+    setUser(null);
+  }, []);
+
+  const acknowledgeSessionExpired = useCallback(() => {
+    setSessionExpired(false);
+    logout();
+    window.location.replace('/login');
+  }, [logout]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       token,
+      sessionExpired,
       login: (t, u) => {
         setToken(t);
         setUser(u);
       },
-      logout: () => {
-        setToken(null);
-        setUser(null);
+      logout,
+      markPasswordChanged: () => {
+        setUser((prev) => (prev ? { ...prev, mustChangePassword: false } : prev));
       },
+      acknowledgeSessionExpired,
     }),
-    [user, token],
+    [user, token, sessionExpired, logout, acknowledgeSessionExpired],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

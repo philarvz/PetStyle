@@ -1,8 +1,10 @@
 package mx.petstyle.modules.reservation.repository;
 
+import mx.petstyle.modules.dashboard.dto.PopularPackageRow;
 import mx.petstyle.modules.reservation.model.Reservation;
 import mx.petstyle.modules.reservation.model.ReservationStatus;
 import mx.petstyle.modules.stage.model.ReservationStage;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -79,6 +81,22 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
                                          @Param("dayStart") LocalDateTime dayStart,
                                          @Param("dayEnd") LocalDateTime dayEnd);
 
+    @Query("""
+            SELECT DISTINCT r FROM Reservation r
+            JOIN FETCH r.pet p
+            JOIN FETCH p.tutor
+            JOIN FETCH r.station
+            JOIN FETCH r.stylist
+            LEFT JOIN FETCH r.basePackage
+            LEFT JOIN FETCH r.baseService
+            LEFT JOIN FETCH r.addons a
+            LEFT JOIN FETCH a.service
+            WHERE r.startAt >= :from AND r.startAt < :to
+            ORDER BY r.startAt DESC
+            """)
+    List<Reservation> findBetweenOrderDesc(@Param("from") LocalDateTime from,
+                                           @Param("to") LocalDateTime to);
+
     /**
      * Carga la reservacion + relaciones + stages ordenados para el detalle
      * de tracking y para las mutaciones del TrackingService.
@@ -127,4 +145,60 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             WHERE st.id = :id
             """)
     Optional<ReservationStage> findStageById(@Param("id") Long id);
+
+    /**
+     * Conteo de reservaciones activas cuyo inicio cae en el rango [from, to).
+     * Excluye canceladas y no-show (no cuentan como vendidas).
+     */
+    @Query("""
+            SELECT COUNT(r) FROM Reservation r
+            WHERE r.startAt >= :from AND r.startAt < :to
+              AND r.status NOT IN (
+                mx.petstyle.modules.reservation.model.ReservationStatus.CANCELADA,
+                mx.petstyle.modules.reservation.model.ReservationStatus.NO_SHOW
+              )
+            """)
+    long countActiveStartingBetween(@Param("from") LocalDateTime from,
+                                    @Param("to") LocalDateTime to);
+
+    /**
+     * Suma de totalCents de reservaciones activas en el rango [from, to).
+     * Devuelve null si no hay filas (lo manejamos como 0 en el service).
+     */
+    @Query("""
+            SELECT COALESCE(SUM(r.totalCents), 0) FROM Reservation r
+            WHERE r.startAt >= :from AND r.startAt < :to
+              AND r.status NOT IN (
+                mx.petstyle.modules.reservation.model.ReservationStatus.CANCELADA,
+                mx.petstyle.modules.reservation.model.ReservationStatus.NO_SHOW
+              )
+            """)
+    long sumRevenueStartingBetween(@Param("from") LocalDateTime from,
+                                   @Param("to") LocalDateTime to);
+
+    /**
+     * Paquetes mas vendidos en el rango [from, to). Solo reservaciones cuyo
+     * base es un paquete (no servicio suelto); excluye canceladas y no-show.
+     */
+    @Query("""
+            SELECT new mx.petstyle.modules.dashboard.dto.PopularPackageRow(
+                p.id,
+                p.name,
+                p.label,
+                COUNT(r),
+                COALESCE(SUM(r.totalCents), 0)
+            )
+            FROM Reservation r
+            JOIN r.basePackage p
+            WHERE r.startAt >= :from AND r.startAt < :to
+              AND r.status NOT IN (
+                mx.petstyle.modules.reservation.model.ReservationStatus.CANCELADA,
+                mx.petstyle.modules.reservation.model.ReservationStatus.NO_SHOW
+              )
+            GROUP BY p.id, p.name, p.label
+            ORDER BY COUNT(r) DESC
+            """)
+    List<PopularPackageRow> findPopularPackagesBetween(@Param("from") LocalDateTime from,
+                                                       @Param("to") LocalDateTime to,
+                                                       Pageable pageable);
 }

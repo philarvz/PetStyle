@@ -80,17 +80,21 @@ const themeOptions: ThemeOptions = {
         },
       },
     },
-    MuiChip: {
-      styleOverrides: {
-        root: { borderRadius: radii.pill, fontWeight: 600 },
-      },
-    },
     MuiCard: {
       styleOverrides: {
         root: {
           borderRadius: radii.card,
           boxShadow: shadows.card,
           border: `1px solid ${palette.sidebarBorder}`,
+          transition: 'box-shadow 160ms ease, transform 160ms ease',
+        },
+      },
+    },
+    MuiCardContent: {
+      styleOverrides: {
+        root: {
+          padding: 24,
+          '&:last-child': { paddingBottom: 24 },
         },
       },
     },
@@ -122,11 +126,96 @@ const themeOptions: ThemeOptions = {
         root: {
           borderRadius: radii.pill,
           marginInline: 12,
+          paddingBlock: 10,
+          transition: 'background-color 150ms ease, color 150ms ease',
+          '&:hover': { backgroundColor: palette.surfaceContainer },
           '&.Mui-selected': {
             backgroundColor: palette.primary,
             color: palette.ink,
+            boxShadow: shadows.card,
             '&:hover': { backgroundColor: palette.primary },
           },
+        },
+      },
+    },
+    MuiTableHead: {
+      styleOverrides: {
+        root: {
+          backgroundColor: palette.surface,
+        },
+      },
+    },
+    MuiTableCell: {
+      styleOverrides: {
+        root: {
+          borderBottom: `1px solid ${palette.sidebarBorder}`,
+          paddingBlock: 14,
+          paddingInline: 20,
+        },
+        head: {
+          fontWeight: 700,
+          color: palette.inkMuted,
+          textTransform: 'uppercase',
+          fontSize: 12,
+          letterSpacing: 0.6,
+        },
+      },
+    },
+    MuiTableRow: {
+      styleOverrides: {
+        root: {
+          transition: 'background-color 120ms ease',
+          '&:last-of-type td': { borderBottom: 0 },
+          '&:hover': { backgroundColor: palette.sidebarBg },
+        },
+      },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: {
+          borderRadius: 12,
+          backgroundColor: palette.white,
+          '& fieldset': { borderColor: palette.sidebarBorder },
+          '&:hover fieldset': { borderColor: palette.outline },
+          '&.Mui-focused fieldset': {
+            borderWidth: 2,
+            borderColor: palette.primary,
+          },
+        },
+      },
+    },
+    MuiTextField: {
+      defaultProps: {
+        variant: 'outlined',
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: { borderRadius: radii.pill, fontWeight: 600 },
+        sizeSmall: { height: 24 },
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          borderRadius: 20,
+          border: `1px solid ${palette.sidebarBorder}`,
+          '@media (max-width: 600px)': {
+            margin: 8,
+            width: 'calc(100% - 16px)',
+            maxWidth: 'calc(100% - 16px)',
+            maxHeight: 'calc(100% - 16px)',
+            borderRadius: 16,
+          },
+        },
+      },
+    },
+    MuiTooltip: {
+      styleOverrides: {
+        tooltip: {
+          backgroundColor: palette.ink,
+          borderRadius: 8,
+          padding: '6px 10px',
         },
       },
     },

@@ -10,33 +10,65 @@ type Props = {
   label: string;
   reservations: Reservation[];
   highlight?: boolean;
-  onOpen: (code: string) => void;
+  onOpen: (id: number) => void;
+};
+
+const COLUMN_ACCENT: Record<string, { dot: string; bg: string }> = {
+  Recepcion: { dot: palette.pink, bg: palette.pinkContainer },
+  'Baño': { dot: palette.tertiary, bg: palette.tertiaryContainer },
+  'Corte y Secado': { dot: palette.primary, bg: palette.primaryContainer },
+  'Listo para entrega': { dot: palette.secondary, bg: palette.secondaryContainer },
 };
 
 export function TrackingColumn({ columnKey, label, reservations, highlight, onOpen }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: `col:${columnKey}` });
+  const accent = COLUMN_ACCENT[columnKey] ?? {
+    dot: palette.primary,
+    bg: palette.primaryContainer,
+  };
 
   return (
     <Box
       ref={setNodeRef}
       sx={{
-        minWidth: 260,
-        flex: '0 0 260px',
-        bgcolor: isOver ? palette.primaryContainer : palette.surface,
-        borderRadius: 3,
-        p: 1.5,
-        border: `1px solid ${highlight ? palette.primary : palette.sidebarBorder}`,
-        transition: 'background 160ms',
+        flex: { xs: '0 0 85%', md: '1 1 0' },
+        minWidth: { xs: 0, md: 0 },
+        maxHeight: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        bgcolor: isOver ? accent.bg : palette.sidebarBg,
+        borderRadius: 4,
+        p: 2,
+        border: `1px solid ${highlight ? accent.dot : 'transparent'}`,
+        transition: 'background-color 160ms, border-color 160ms',
+        scrollSnapAlign: { xs: 'start', md: 'none' },
       }}
     >
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          {label}
-        </Typography>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Box
+            sx={{
+              width: 10,
+              height: 10,
+              borderRadius: '50%',
+              bgcolor: accent.dot,
+              flexShrink: 0,
+            }}
+          />
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            {label}
+          </Typography>
+        </Stack>
         <Chip
           size="small"
           label={reservations.length}
-          sx={{ bgcolor: palette.primaryContainer, fontWeight: 700 }}
+          sx={{
+            bgcolor: palette.white,
+            color: palette.ink,
+            fontWeight: 700,
+            minWidth: 32,
+            border: `1px solid ${palette.sidebarBorder}`,
+          }}
         />
       </Stack>
 
@@ -44,15 +76,21 @@ export function TrackingColumn({ columnKey, label, reservations, highlight, onOp
         items={reservations.map((r) => r.id)}
         strategy={verticalListSortingStrategy}
       >
-        <Stack spacing={1.25}>
+        <Stack spacing={1.5} sx={{ overflowY: 'auto', pr: 0.5 }}>
           {reservations.length === 0 ? (
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ textAlign: 'center', py: 2 }}
+            <Box
+              sx={{
+                py: 4,
+                textAlign: 'center',
+                borderRadius: 3,
+                border: `1px dashed ${palette.sidebarBorder}`,
+                bgcolor: palette.white,
+              }}
             >
-              Sin mascotas en esta etapa.
-            </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Aún nadie en esta etapa.
+              </Typography>
+            </Box>
           ) : (
             reservations.map((r) => (
               <TrackingCard key={r.id} reservation={r} onOpen={onOpen} />
