@@ -29,6 +29,9 @@ import {
 import { MembershipChip } from '../components/MembershipChip';
 import { TutorFormDialog } from '../components/TutorFormDialog';
 import { EmptyState } from '@/components/EmptyState';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { useConfirm } from '@/components/useConfirm';
+import { usePermissions } from '@/auth/permissions';
 import { downloadCsv, tutorsToCsv } from '../lib/csv';
 import type { Tutor } from '../types';
 
@@ -46,6 +49,8 @@ type Row = {
 
 export function ClientsPage() {
   const queryClient = useQueryClient();
+  const perms = usePermissions();
+  const confirm = useConfirm();
   const [search, setSearch] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Tutor | null>(null);
@@ -108,15 +113,15 @@ export function ClientsPage() {
       minWidth: 200,
       sortable: false,
       renderCell: (params: GridRenderCellParams<Row>) => (
-        <Stack direction="row" spacing={1.5} alignItems="center" sx={{ height: '100%' }}>
+        <Stack direction="row" spacing={1.5} alignItems="center">
           <Avatar sx={{ bgcolor: palette.pinkContainer, color: palette.ink }}>
             <PetsRoundedIcon fontSize="small" />
           </Avatar>
-          <Box>
-            <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.2 }}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }} noWrap>
               {params.row.petName}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="text.secondary" noWrap>
               {params.row.petBreed}
               {params.row.petSpecies && params.row.petBreed ? ' · ' : ''}
               {params.row.petSpecies}
@@ -145,39 +150,48 @@ export function ClientsPage() {
       minWidth: 140,
       renderCell: (p: GridRenderCellParams<Row>) => <MembershipChip value={p.row.membership} />,
     },
-    {
-      field: 'actions',
-      headerName: 'Acción',
-      flex: 0.8,
-      minWidth: 180,
-      sortable: false,
-      renderCell: (p: GridRenderCellParams<Row>) => (
-        <Stack direction="row" spacing={1}>
-          <Button
-            size="small"
-            variant="outlined"
-            color="primary"
-            onClick={() => {
-              setEditing(p.row.tutor);
-              setDialogOpen(true);
-            }}
-          >
-            Editar
-          </Button>
-          <Button
-            size="small"
-            color="error"
-            onClick={() => {
-              if (window.confirm(`¿Eliminar a ${p.row.tutor.name} y sus mascotas?`)) {
-                deleteMutation.mutate(p.row.tutor.id);
-              }
-            }}
-          >
-            Eliminar
-          </Button>
-        </Stack>
-      ),
-    },
+    ...(perms.canManageClients
+      ? [
+          {
+            field: 'actions',
+            headerName: 'Acción',
+            flex: 0.8,
+            minWidth: 180,
+            sortable: false,
+            renderCell: (p: GridRenderCellParams<Row>) => (
+              <Stack direction="row" spacing={1}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="primary"
+                  onClick={() => {
+                    setEditing(p.row.tutor);
+                    setDialogOpen(true);
+                  }}
+                >
+                  Editar
+                </Button>
+                <Button
+                  size="small"
+                  color="error"
+                  onClick={() =>
+                    confirm.ask({
+                      title: `Eliminar a ${p.row.tutor.name}`,
+                      description:
+                        'Se borrará el tutor con todas sus mascotas y su historial. Esta acción no se puede deshacer.',
+                      confirmLabel: 'Eliminar cliente',
+                      tone: 'danger',
+                      onAccept: () => deleteMutation.mutateAsync(p.row.tutor.id),
+                    })
+                  }
+                >
+                  Eliminar
+                </Button>
+              </Stack>
+            ),
+          } as GridColDef<Row>,
+        ]
+      : []),
   ];
 
   const handleExport = () => {
@@ -210,17 +224,19 @@ export function ClientsPage() {
           >
             Exportar lista
           </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<AddRoundedIcon />}
-            onClick={() => {
-              setEditing(null);
-              setDialogOpen(true);
-            }}
-          >
-            Nuevo cliente
-          </Button>
+          {perms.canManageClients ? (
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<AddRoundedIcon />}
+              onClick={() => {
+                setEditing(null);
+                setDialogOpen(true);
+              }}
+            >
+              Nuevo cliente
+            </Button>
+          ) : null}
         </Stack>
       </Stack>
 
@@ -247,6 +263,8 @@ export function ClientsPage() {
           columns={columns}
           loading={isLoading}
           autoHeight
+          getRowHeight={() => 'auto'}
+          columnHeaderHeight={56}
           disableRowSelectionOnClick
           pageSizeOptions={[10, 25, 50]}
           initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
@@ -268,7 +286,19 @@ export function ClientsPage() {
           }}
           sx={{
             border: `1px solid ${palette.sidebarBorder}`,
-            '& .MuiDataGrid-columnHeaders': { bgcolor: palette.surface },
+            '& .MuiDataGrid-columnHeaders': {
+              bgcolor: palette.surface,
+              borderBottom: `1px solid ${palette.sidebarBorder}`,
+            },
+            '& .MuiDataGrid-cell': {
+              display: 'flex',
+              alignItems: 'center',
+              borderBottom: `1px solid ${palette.sidebarBorder}`,
+              minHeight: 80,
+              py: 1.5,
+              px: 2,
+            },
+            '& .MuiDataGrid-row:hover': { bgcolor: palette.sidebarBg },
             '& .MuiDataGrid-overlayWrapper': { minHeight: 280 },
           }}
         />
@@ -280,6 +310,20 @@ export function ClientsPage() {
         onClose={() => setDialogOpen(false)}
         onSubmit={(payload) => saveMutation.mutateAsync(payload).then(() => undefined)}
       />
+
+      {confirm.request ? (
+        <ConfirmDialog
+          open={confirm.open}
+          loading={confirm.loading}
+          title={confirm.request.title}
+          description={confirm.request.description}
+          confirmLabel={confirm.request.confirmLabel}
+          cancelLabel={confirm.request.cancelLabel}
+          tone={confirm.request.tone}
+          onConfirm={confirm.confirm}
+          onCancel={confirm.cancel}
+        />
+      ) : null}
     </Box>
   );
 }

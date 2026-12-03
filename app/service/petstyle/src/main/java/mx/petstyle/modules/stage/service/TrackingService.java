@@ -45,9 +45,21 @@ public class TrackingService {
 
     @Transactional(readOnly = true)
     public List<Reservation> boardForDay(LocalDate date) {
+        return boardForDay(date, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Reservation> boardForDay(LocalDate date, Long stylistIdFilter) {
         LocalDateTime dayStart = date.atStartOfDay();
         LocalDateTime dayEnd = date.plusDays(1).atStartOfDay();
-        return reservationRepository.findForTrackingBoard(dayStart, dayEnd);
+        var items = reservationRepository.findForTrackingBoard(dayStart, dayEnd);
+        if (stylistIdFilter == null) {
+            return items;
+        }
+        return items.stream()
+                .filter(r -> r.getStylist() != null
+                        && stylistIdFilter.equals(r.getStylist().getId()))
+                .toList();
     }
 
     @Transactional
@@ -80,7 +92,7 @@ public class TrackingService {
         Reservation res = loadForTracking(reservationId);
         if (res.getStages().isEmpty()) {
             throw ApiException.badRequest(
-                    "La reservacion no tiene etapas. Haz check-in primero.");
+                    "La reservación no tiene etapas. Haz check-in primero.");
         }
         List<ReservationStage> stages = sortedStages(res);
         ReservationStage current = stages.stream()
@@ -148,7 +160,7 @@ public class TrackingService {
         Reservation res = loadForTracking(reservationId);
         if (res.getStatus() != ReservationStatus.LISTA) {
             throw ApiException.badRequest(
-                    "La reservacion debe estar LISTA para marcarse como entregada");
+                    "La reservación debe estar LISTA para marcarse como entregada");
         }
         res.setStatus(ReservationStatus.ENTREGADA);
         Reservation stored = reservationRepository.save(res);

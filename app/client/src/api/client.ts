@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
 declare global {
   interface Window {
@@ -6,13 +6,6 @@ declare global {
   }
 }
 
-// Base URL por ambiente, resuelta en este orden:
-//   1) window.__PETSTYLE_ENV__.API_URL → inyectada por el entrypoint del
-//      nginx del contenedor en runtime (vía envsubst sobre env.js.template).
-//      Permite cambiar la URL sin reconstruir la imagen.
-//   2) VITE_API_URL  → compile-time, útil para builds locales/offline.
-//   3) "/api"        → fallback relativo (dev server de Vite con proxy, o
-//      nginx del host sirviendo SPA y API bajo el mismo origen).
 const API_URL =
   (typeof window !== 'undefined' && window.__PETSTYLE_ENV__?.API_URL) ||
   import.meta.env.VITE_API_URL ||
@@ -23,22 +16,26 @@ export const api = axios.create({
   withCredentials: false,
 });
 
+export const SESSION_EXPIRED_EVENT = 'petstyle:session-expired';
+
+type AuthedRequestConfig = InternalAxiosRequestConfig & { __hadToken?: boolean };
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('petstyle.token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+    (config as AuthedRequestConfig).__hadToken = true;
   }
   return config;
 });
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
+  (error: AxiosError) => {
+    const hadToken = (error.config as AuthedRequestConfig | undefined)?.__hadToken;
+    if (error.response?.status === 401 && hadToken) {
       localStorage.removeItem('petstyle.token');
-      if (!window.location.pathname.startsWith('/login')) {
-        window.location.href = '/login';
-      }
+      window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
     }
     return Promise.reject(error);
   },

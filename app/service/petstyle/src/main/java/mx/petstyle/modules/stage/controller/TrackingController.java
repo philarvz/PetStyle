@@ -1,6 +1,7 @@
 package mx.petstyle.modules.stage.controller;
 
 import mx.petstyle.kernel.ApiResponse;
+import mx.petstyle.kernel.CurrentUser;
 import mx.petstyle.modules.reservation.dto.ReservationDTO;
 import mx.petstyle.modules.stage.service.TrackingService;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -22,9 +23,11 @@ import java.util.Map;
 public class TrackingController {
 
     private final TrackingService service;
+    private final CurrentUser currentUser;
 
-    public TrackingController(TrackingService service) {
+    public TrackingController(TrackingService service, CurrentUser currentUser) {
         this.service = service;
+        this.currentUser = currentUser;
     }
 
     @GetMapping("/board")
@@ -32,7 +35,10 @@ public class TrackingController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
     ) {
         var day = date != null ? date : LocalDate.now();
-        var items = service.boardForDay(day).stream().map(ReservationDTO::from).toList();
+        Long stylistScope = currentUser.stylistIdForScopedView();
+        var items = service.boardForDay(day, stylistScope).stream()
+                .map(ReservationDTO::from)
+                .toList();
         return ResponseEntity.ok(ApiResponse.ok("Tablero de seguimiento", items));
     }
 
@@ -57,7 +63,7 @@ public class TrackingController {
     @PostMapping("/reservations/{id}/deliver")
     public ResponseEntity<ApiResponse> deliver(@PathVariable Long id) {
         var r = service.deliver(id);
-        return ResponseEntity.ok(ApiResponse.ok("Reservacion entregada", ReservationDTO.from(r)));
+        return ResponseEntity.ok(ApiResponse.ok("Reservación entregada", ReservationDTO.from(r)));
     }
 
     @PostMapping("/notify-ready")

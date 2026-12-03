@@ -102,12 +102,12 @@ public class NotificationService {
     }
 
     private String subjectFor(Reservation r) {
-        return "Tu mascota " + r.getPet().getName() + " ya esta lista";
+        return "Tu mascota " + r.getPet().getName() + " ya está lista";
     }
 
     private String bodyFor(Reservation r) {
         return "Hola " + r.getPet().getTutor().getName()
-                + ", " + r.getPet().getName() + " ya termino su servicio ("
+                + ", " + r.getPet().getName() + " ya terminó su servicio ("
                 + r.getCode() + "). Te esperamos para la entrega.";
     }
 }

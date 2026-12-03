@@ -2,6 +2,10 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppShell } from '@/layouts/AppShell/AppShell';
 import { ProtectedRoute } from '@/auth/ProtectedRoute';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
+import { VerifyCodePage } from '@/features/auth/VerifyCodePage';
+import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
+import { FirstTimePasswordChangePage } from '@/features/auth/FirstTimePasswordChangePage';
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
 import { ReservationsPage } from '@/features/reservations/pages/ReservationsPage';
 import { ServicesPage } from '@/features/services/pages/ServicesPage';
@@ -10,37 +14,56 @@ import { TrackingBoardPage } from '@/features/tracking/pages/TrackingBoardPage';
 import { TrackingDetailPage } from '@/features/tracking/pages/TrackingDetailPage';
 import { ClientsPage } from '@/features/clients/pages/ClientsPage';
 import { AuditPage } from '@/features/audit/pages/AuditPage';
+import { EmployeesPage } from '@/features/employees/pages/EmployeesPage';
 
-// import.meta.env.BASE_URL refleja el `base` de vite.config.ts (p. ej.
-// "/petstyle-test/"). Lo pasamos como basename sin la barra final para que
-// react-router prefije todas las rutas al desplegar bajo un sub-path.
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
+
+const MANAGERS = ['ADMIN', 'ESTILISTA_LIDER'];
+const DESK = ['ADMIN', 'ESTILISTA_LIDER', 'RECEPCION'];
 
 export const router = createBrowserRouter(
   [
     { path: '/login', element: <LoginPage /> },
-  {
-    element: <ProtectedRoute />,
-    children: [
-      {
-        element: <AppShell />,
-        children: [
-          { path: '/', element: <DashboardPage /> },
-          { path: '/reservaciones', element: <ReservationsPage /> },
-          { path: '/servicios', element: <ServicesPage /> },
-          { path: '/paquetes', element: <PackagesPage /> },
-          { path: '/seguimiento', element: <TrackingBoardPage /> },
-          { path: '/seguimiento/:code', element: <TrackingDetailPage /> },
-          { path: '/clientes', element: <ClientsPage /> },
-          {
-            element: <ProtectedRoute roles={['ADMIN']} />,
-            children: [{ path: '/auditoria', element: <AuditPage /> }],
-          },
-          { path: '*', element: <Navigate to="/" replace /> },
-        ],
-      },
-    ],
-  },
+    { path: '/olvide-contrasena', element: <ForgotPasswordPage /> },
+    { path: '/verificar-codigo', element: <VerifyCodePage /> },
+    { path: '/restablecer-contrasena', element: <ResetPasswordPage /> },
+    {
+      element: <ProtectedRoute allowDuringPasswordChange />,
+      children: [{ path: '/cambiar-contrasena', element: <FirstTimePasswordChangePage /> }],
+    },
+    {
+      element: <ProtectedRoute />,
+      children: [
+        {
+          element: <AppShell />,
+          children: [
+            { path: '/', element: <DashboardPage /> },
+            {
+              element: <ProtectedRoute roles={DESK} />,
+              children: [{ path: '/reservaciones', element: <ReservationsPage /> }],
+            },
+            {
+              element: <ProtectedRoute roles={[...MANAGERS, 'ESTILISTA']} />,
+              children: [
+                { path: '/servicios', element: <ServicesPage /> },
+                { path: '/paquetes', element: <PackagesPage /> },
+              ],
+            },
+            { path: '/seguimiento', element: <TrackingBoardPage /> },
+            { path: '/seguimiento/:code', element: <TrackingDetailPage /> },
+            { path: '/clientes', element: <ClientsPage /> },
+            {
+              element: <ProtectedRoute roles={['ADMIN']} />,
+              children: [
+                { path: '/empleados', element: <EmployeesPage /> },
+                { path: '/auditoria', element: <AuditPage /> },
+              ],
+            },
+            { path: '*', element: <Navigate to="/" replace /> },
+          ],
+        },
+      ],
+    },
   ],
   { basename: BASE },
 );

@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router-dom';
 import { petStyleTheme } from '@/theme';
 import { queryClient } from '@/api/queryClient';
 import { AuthProvider } from '@/auth/AuthContext';
+import { SessionExpiredGuard } from '@/auth/SessionExpiredGuard';
 import { router } from '@/router';
 
 export function App() {
@@ -13,6 +14,7 @@ export function App() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <RouterProvider router={router} />
+          <SessionExpiredGuard />
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

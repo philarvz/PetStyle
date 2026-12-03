@@ -12,6 +12,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query("""
             SELECT n FROM Notification n
             JOIN FETCH n.tutor
+            JOIN FETCH n.reservation
             WHERE n.reservation.id = :reservationId
             ORDER BY n.sentAt DESC
             """)

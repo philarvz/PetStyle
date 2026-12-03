@@ -27,8 +27,8 @@ const LABEL_TOKEN: Record<PackageLabel, { bg: string; fg: string }> = {
 
 type Props = {
   package_: CatalogPackage;
-  onEdit: (p: CatalogPackage) => void;
-  onToggleFeatured: (p: CatalogPackage) => void;
+  onEdit?: (p: CatalogPackage) => void;
+  onToggleFeatured?: (p: CatalogPackage) => void;
 };
 
 export function PackageCard({ package_: p, onEdit, onToggleFeatured }: Props) {
@@ -119,27 +119,33 @@ export function PackageCard({ package_: p, onEdit, onToggleFeatured }: Props) {
           </Stack>
         </Box>
 
-        <Stack direction="row" spacing={1} sx={{ mt: 2.5 }}>
-          <Button
-            variant={p.featured ? 'contained' : 'outlined'}
-            color="primary"
-            size="small"
-            startIcon={<EditRoundedIcon />}
-            onClick={() => onEdit(p)}
-            sx={{ flex: 1 }}
-          >
-            Editar paquete
-          </Button>
-          <Tooltip title={p.featured ? 'Quitar destacado' : 'Marcar como destacado'}>
-            <IconButton size="small" onClick={() => onToggleFeatured(p)}>
-              {p.featured ? (
-                <StarRoundedIcon sx={{ color: palette.primary }} />
-              ) : (
-                <StarBorderRoundedIcon />
-              )}
-            </IconButton>
-          </Tooltip>
-        </Stack>
+        {onEdit || onToggleFeatured ? (
+          <Stack direction="row" spacing={1} sx={{ mt: 2.5 }}>
+            {onEdit ? (
+              <Button
+                variant={p.featured ? 'contained' : 'outlined'}
+                color="primary"
+                size="small"
+                startIcon={<EditRoundedIcon />}
+                onClick={() => onEdit(p)}
+                sx={{ flex: 1 }}
+              >
+                Editar paquete
+              </Button>
+            ) : null}
+            {onToggleFeatured ? (
+              <Tooltip title={p.featured ? 'Quitar destacado' : 'Marcar como destacado'}>
+                <IconButton size="small" onClick={() => onToggleFeatured(p)}>
+                  {p.featured ? (
+                    <StarRoundedIcon sx={{ color: palette.primary }} />
+                  ) : (
+                    <StarBorderRoundedIcon />
+                  )}
+                </IconButton>
+              </Tooltip>
+            ) : null}
+          </Stack>
+        ) : null}
       </CardContent>
     </Card>
   );

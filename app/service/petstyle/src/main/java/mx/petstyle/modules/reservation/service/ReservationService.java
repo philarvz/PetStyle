@@ -67,21 +67,46 @@ public class ReservationService {
     public List<Reservation> listForDay(LocalDate date, ReservationStatus statusFilter) {
         LocalDateTime dayStart = date.atStartOfDay();
         LocalDateTime dayEnd = date.plusDays(1).atStartOfDay();
-        if (statusFilter != null) {
-            return repository.findByStatusForDay(statusFilter, dayStart, dayEnd);
-        }
-        return repository.findForDay(dayStart, dayEnd);
+        List<Reservation> items = statusFilter != null
+                ? repository.findByStatusForDay(statusFilter, dayStart, dayEnd)
+                : repository.findForDay(dayStart, dayEnd);
+        // findForDay ya hace fetch de addons; forzamos la inicializacion
+        // de stages aqui para que el DTO pueda calcular progreso y etapa
+        // actual (una segunda query por reservacion, aceptable para la
+        // agenda de un dia).
+        items.forEach(r -> r.getStages().size());
+        return items;
     }
 
     @Transactional(readOnly = true)
     public long countPending() {
-        return repository.countByStatus(ReservationStatus.PENDIENTE);
+        // El badge del sidebar y el boton "Confirmar citas" deben
+        // reflejar el mismo universo: las pendientes del dia de hoy.
+        // Asi evitamos que el badge diga "3" y el boton quede en gris.
+        LocalDate today = LocalDate.now();
+        return repository.findByStatusForDay(
+                        ReservationStatus.PENDIENTE,
+                        today.atStartOfDay(),
+                        today.plusDays(1).atStartOfDay())
+                .size();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Reservation> history(int days) {
+        LocalDate today = LocalDate.now();
+        LocalDateTime to = today.atStartOfDay();
+        LocalDateTime from = today.minusDays(Math.max(1, Math.min(days, 90))).atStartOfDay();
+        List<Reservation> items = repository.findBetweenOrderDesc(from, to);
+        items.forEach(r -> r.getStages().size());
+        return items;
     }
 
     @Transactional(readOnly = true)
     public Reservation get(Long id) {
-        return repository.findByIdFetching(id)
+        Reservation res = repository.findByIdFetching(id)
                 .orElseThrow(() -> ApiException.notFound("Reservación no encontrada: " + id));
+        res.getStages().size();
+        return res;
     }
 
     @Transactional
@@ -163,9 +188,9 @@ public class ReservationService {
         Pet pet = petRepository.findByIdWithTutor(r.petId())
                 .orElseThrow(() -> ApiException.badRequest("Mascota invalida: " + r.petId()));
         Station station = stationRepository.findById(r.stationId())
-                .orElseThrow(() -> ApiException.badRequest("Estacion invalida: " + r.stationId()));
+                .orElseThrow(() -> ApiException.badRequest("Estación inválida: " + r.stationId()));
         if (!station.isActive()) {
-            throw ApiException.badRequest("La estacion '" + station.getName() + "' no esta activa");
+            throw ApiException.badRequest("La estación '" + station.getName() + "' no está activa");
         }
         Stylist stylist = stylistRepository.findById(r.stylistId())
                 .orElseThrow(() -> ApiException.badRequest("Estilista invalido: " + r.stylistId()));
@@ -232,7 +257,7 @@ public class ReservationService {
         long overlaps = repository.countOverlaps(station.getId(), startAt, endAt, ignoreId);
         if (overlaps > 0) {
             throw ApiException.conflict(
-                    "La estacion '" + station.getName() + "' ya tiene otra cita en ese horario");
+                    "La estación '" + station.getName() + "' ya tiene otra cita en ese horario");
         }
 
         res.setPet(pet);
