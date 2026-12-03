@@ -45,8 +45,8 @@ public class AuthService {
             throw new ApiException(HttpStatus.FORBIDDEN, "Usuario inactivo");
         } catch (BadCredentialsException e) {
             auditService.record("AUTH_LOGIN_FAILED", "User", null,
-                    "Credenciales invalidas", null, request.email());
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Credenciales invalidas");
+                    "Credenciales inválidas", null, request.email());
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Credenciales inválidas");
         }
 
         User user = userService.findByEmail(request.email());
@@ -58,7 +58,7 @@ public class AuthService {
         String refreshToken = jwtService.generateRefreshToken(user.getEmail());
 
         auditService.record("AUTH_LOGIN", "User", user.getId(),
-                "Sesion iniciada", null, user.getEmail());
+                "Sesión iniciada", null, user.getEmail());
 
         return new LoginResponse(accessToken, refreshToken, UserDTO.from(user));
     }

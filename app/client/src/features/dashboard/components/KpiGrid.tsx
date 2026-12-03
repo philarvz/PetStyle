@@ -33,14 +33,14 @@ export function KpiGrid({ summary }: Props) {
       }}
     >
       <KpiCard
-        title="Reservaciones del dia"
+        title="Reservaciones del día"
         value={String(summary.reservationsTotal)}
         caption={`${summary.inProgressCount} en curso · ${summary.readyCount} listas`}
         icon={<CalendarMonthRoundedIcon />}
         accent={palette.primaryContainer}
       />
       <KpiCard
-        title="Ingresos del dia"
+        title="Ingresos del día"
         value={formatMoney(summary.revenueCents)}
         deltaPct={summary.weekly.revenueDeltaPct}
         caption="vs semana previa"
@@ -48,7 +48,7 @@ export function KpiGrid({ summary }: Props) {
         accent={palette.tertiaryContainer}
       />
       <KpiCard
-        title="Ocupacion"
+        title="Ocupación"
         value={`${summary.occupancyPct}%`}
         caption="minutos agendados / operativos"
         icon={<StorefrontRoundedIcon />}

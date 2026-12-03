@@ -81,7 +81,7 @@ public class ReservationService {
     @Transactional(readOnly = true)
     public Reservation get(Long id) {
         return repository.findByIdFetching(id)
-                .orElseThrow(() -> ApiException.notFound("Reservacion no encontrada: " + id));
+                .orElseThrow(() -> ApiException.notFound("Reservación no encontrada: " + id));
     }
 
     @Transactional
@@ -97,7 +97,7 @@ public class ReservationService {
                 "RESERVATION_CREATED",
                 "Reservation",
                 stored.getId(),
-                "Reservacion creada " + stored.getCode(),
+                "Reservación creada " + stored.getCode(),
                 java.util.Map.of("stationId", stored.getStation().getId(),
                         "startAt", stored.getStartAt().toString()));
         return stored;
@@ -117,7 +117,7 @@ public class ReservationService {
                 "RESERVATION_UPDATED",
                 "Reservation",
                 stored.getId(),
-                "Reservacion actualizada " + stored.getCode());
+                "Reservación actualizada " + stored.getCode());
         return stored;
     }
 

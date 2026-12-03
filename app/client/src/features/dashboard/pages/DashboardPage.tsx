@@ -64,9 +64,9 @@ export function DashboardPage() {
         sx={{ mb: 3 }}
       >
         <Box>
-          <Typography variant="h4">Panel de estetica y spa</Typography>
+          <Typography variant="h4">Panel de estética y spa</Typography>
           <Typography variant="body2" color="text.secondary">
-            Reservaciones, ingresos y avance del dia en tiempo casi real.
+            Reservaciones, ingresos y avance del día en tiempo casi real.
           </Typography>
         </Box>
 
@@ -96,6 +96,7 @@ export function DashboardPage() {
           >
             Agendar cita
           </Button>
+
         </Stack>
       </Stack>
 
