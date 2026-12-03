@@ -34,6 +34,7 @@ import {
 } from '../api';
 import { StylistFormDialog } from '../components/StylistFormDialog';
 import { CredentialsDialog } from '../components/CredentialsDialog';
+import { StationAssignments } from '../components/StationAssignments';
 
 function initialsOf(name: string): string {
   return name
@@ -290,6 +291,12 @@ export function EmployeesPage() {
           })}
         </Box>
       )}
+
+      <StationAssignments
+        stations={stationsQuery.data ?? []}
+        stylists={list}
+        onError={(msg) => setToast({ msg, severity: 'error' })}
+      />
 
       <StylistFormDialog
         open={dialogOpen}

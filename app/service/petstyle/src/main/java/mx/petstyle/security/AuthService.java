@@ -2,6 +2,7 @@ package mx.petstyle.security;
 
 import mx.petstyle.kernel.ApiException;
 import mx.petstyle.modules.audit.service.AuditService;
+import mx.petstyle.modules.stylist.repository.StylistRepository;
 import mx.petstyle.modules.user.dto.UserDTO;
 import mx.petstyle.modules.user.model.User;
 import mx.petstyle.modules.user.service.UserService;
@@ -23,15 +24,18 @@ public class AuthService {
     private final UserService userService;
     private final JwtService jwtService;
     private final AuditService auditService;
+    private final StylistRepository stylistRepository;
 
     public AuthService(AuthenticationManager authenticationManager,
                        UserService userService,
                        JwtService jwtService,
-                       AuditService auditService) {
+                       AuditService auditService,
+                       StylistRepository stylistRepository) {
         this.authenticationManager = authenticationManager;
         this.userService = userService;
         this.jwtService = jwtService;
         this.auditService = auditService;
+        this.stylistRepository = stylistRepository;
     }
 
     public LoginResponse login(LoginRequest request) {
@@ -60,6 +64,9 @@ public class AuthService {
         auditService.record("AUTH_LOGIN", "User", user.getId(),
                 "Sesión iniciada", null, user.getEmail());
 
-        return new LoginResponse(accessToken, refreshToken, UserDTO.from(user));
+        Long stylistId = stylistRepository.findByUserEmail(user.getEmail())
+                .map(s -> s.getId())
+                .orElse(null);
+        return new LoginResponse(accessToken, refreshToken, UserDTO.from(user, stylistId));
     }
 }

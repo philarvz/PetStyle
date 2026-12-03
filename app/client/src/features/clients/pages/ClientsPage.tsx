@@ -29,6 +29,7 @@ import {
 import { MembershipChip } from '../components/MembershipChip';
 import { TutorFormDialog } from '../components/TutorFormDialog';
 import { EmptyState } from '@/components/EmptyState';
+import { usePermissions } from '@/auth/permissions';
 import { downloadCsv, tutorsToCsv } from '../lib/csv';
 import type { Tutor } from '../types';
 
@@ -46,6 +47,7 @@ type Row = {
 
 export function ClientsPage() {
   const queryClient = useQueryClient();
+  const perms = usePermissions();
   const [search, setSearch] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Tutor | null>(null);
@@ -145,39 +147,43 @@ export function ClientsPage() {
       minWidth: 140,
       renderCell: (p: GridRenderCellParams<Row>) => <MembershipChip value={p.row.membership} />,
     },
-    {
-      field: 'actions',
-      headerName: 'Acción',
-      flex: 0.8,
-      minWidth: 180,
-      sortable: false,
-      renderCell: (p: GridRenderCellParams<Row>) => (
-        <Stack direction="row" spacing={1}>
-          <Button
-            size="small"
-            variant="outlined"
-            color="primary"
-            onClick={() => {
-              setEditing(p.row.tutor);
-              setDialogOpen(true);
-            }}
-          >
-            Editar
-          </Button>
-          <Button
-            size="small"
-            color="error"
-            onClick={() => {
-              if (window.confirm(`¿Eliminar a ${p.row.tutor.name} y sus mascotas?`)) {
-                deleteMutation.mutate(p.row.tutor.id);
-              }
-            }}
-          >
-            Eliminar
-          </Button>
-        </Stack>
-      ),
-    },
+    ...(perms.canManageClients
+      ? [
+          {
+            field: 'actions',
+            headerName: 'Acción',
+            flex: 0.8,
+            minWidth: 180,
+            sortable: false,
+            renderCell: (p: GridRenderCellParams<Row>) => (
+              <Stack direction="row" spacing={1}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="primary"
+                  onClick={() => {
+                    setEditing(p.row.tutor);
+                    setDialogOpen(true);
+                  }}
+                >
+                  Editar
+                </Button>
+                <Button
+                  size="small"
+                  color="error"
+                  onClick={() => {
+                    if (window.confirm(`¿Eliminar a ${p.row.tutor.name} y sus mascotas?`)) {
+                      deleteMutation.mutate(p.row.tutor.id);
+                    }
+                  }}
+                >
+                  Eliminar
+                </Button>
+              </Stack>
+            ),
+          } as GridColDef<Row>,
+        ]
+      : []),
   ];
 
   const handleExport = () => {
@@ -210,17 +216,19 @@ export function ClientsPage() {
           >
             Exportar lista
           </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            startIcon={<AddRoundedIcon />}
-            onClick={() => {
-              setEditing(null);
-              setDialogOpen(true);
-            }}
-          >
-            Nuevo cliente
-          </Button>
+          {perms.canManageClients ? (
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<AddRoundedIcon />}
+              onClick={() => {
+                setEditing(null);
+                setDialogOpen(true);
+              }}
+            >
+              Nuevo cliente
+            </Button>
+          ) : null}
         </Stack>
       </Stack>
 

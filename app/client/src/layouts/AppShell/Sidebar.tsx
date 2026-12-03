@@ -32,23 +32,58 @@ type Item = {
   label: string;
   icon: React.ReactNode;
   badgeKey?: 'reservations-pending';
-  roles?: string[];
-  section?: 'main' | 'admin';
+  roles: string[];
+  section: 'main' | 'admin';
 };
 
+const MANAGERS = ['ADMIN', 'ESTILISTA_LIDER'];
+const DESK = ['ADMIN', 'ESTILISTA_LIDER', 'RECEPCION'];
+const FLOOR = ['ESTILISTA'];
+
 const items: Item[] = [
-  { to: '/', label: 'Resumen del día', icon: <DashboardRoundedIcon />, section: 'main' },
+  {
+    to: '/',
+    label: 'Resumen del día',
+    icon: <DashboardRoundedIcon />,
+    roles: ['ADMIN', 'ESTILISTA_LIDER', 'ESTILISTA', 'RECEPCION'],
+    section: 'main',
+  },
   {
     to: '/reservaciones',
     label: 'Reservaciones',
     icon: <EventRoundedIcon />,
     badgeKey: 'reservations-pending',
+    roles: DESK,
     section: 'main',
   },
-  { to: '/servicios', label: 'Servicios', icon: <SpaRoundedIcon />, section: 'main' },
-  { to: '/paquetes', label: 'Paquetes', icon: <Inventory2RoundedIcon />, section: 'main' },
-  { to: '/seguimiento', label: 'Seguimiento', icon: <TimelineRoundedIcon />, section: 'main' },
-  { to: '/clientes', label: 'Clientes', icon: <PeopleRoundedIcon />, section: 'main' },
+  {
+    to: '/seguimiento',
+    label: 'Seguimiento',
+    icon: <TimelineRoundedIcon />,
+    roles: [...DESK, ...FLOOR],
+    section: 'main',
+  },
+  {
+    to: '/clientes',
+    label: 'Clientes',
+    icon: <PeopleRoundedIcon />,
+    roles: [...DESK, ...FLOOR],
+    section: 'main',
+  },
+  {
+    to: '/servicios',
+    label: 'Servicios',
+    icon: <SpaRoundedIcon />,
+    roles: [...MANAGERS, ...FLOOR],
+    section: 'main',
+  },
+  {
+    to: '/paquetes',
+    label: 'Paquetes',
+    icon: <Inventory2RoundedIcon />,
+    roles: [...MANAGERS, ...FLOOR],
+    section: 'main',
+  },
   {
     to: '/empleados',
     label: 'Equipo',
@@ -71,16 +106,18 @@ export function Sidebar() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const visibleItems = items.filter(
-    (i) => !i.roles || (user && i.roles.includes(user.role)),
-  );
-  const mainItems = visibleItems.filter((i) => i.section !== 'admin');
+  const role = user?.role ?? '';
+  const visibleItems = items.filter((i) => i.roles.includes(role));
+  const mainItems = visibleItems.filter((i) => i.section === 'main');
   const adminItems = visibleItems.filter((i) => i.section === 'admin');
+
+  const managerOrDesk = DESK.includes(role);
 
   const pendingQuery = useQuery({
     queryKey: ['reservations', 'pending-count'],
     queryFn: getPendingCount,
     refetchInterval: REALTIME_POLL_INTERVAL_MS,
+    enabled: managerOrDesk,
   });
   const pending = pendingQuery.data ?? 0;
 
@@ -192,37 +229,39 @@ export function Sidebar() {
         )}
       </Box>
 
-      <Box sx={{ px: 2, pb: 2, pt: 1 }}>
-        <ButtonBase
-          onClick={() => navigate('/reservaciones')}
-          sx={{
-            width: '100%',
-            px: 1.5,
-            py: 1,
-            borderRadius: 999,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1,
-            backgroundColor: palette.white,
-            border: `1px solid ${palette.sidebarBorder}`,
-            textAlign: 'left',
-            transition: 'background-color 150ms',
-            '&:hover': { backgroundColor: palette.surfaceContainer },
-          }}
-        >
-          <FiberManualRecordRoundedIcon
+      {managerOrDesk ? (
+        <Box sx={{ px: 2, pb: 2, pt: 1 }}>
+          <ButtonBase
+            onClick={() => navigate('/reservaciones')}
             sx={{
-              fontSize: 10,
-              color: pending > 0 ? palette.primary : palette.success,
+              width: '100%',
+              px: 1.5,
+              py: 1,
+              borderRadius: 999,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+              backgroundColor: palette.white,
+              border: `1px solid ${palette.sidebarBorder}`,
+              textAlign: 'left',
+              transition: 'background-color 150ms',
+              '&:hover': { backgroundColor: palette.surfaceContainer },
             }}
-          />
-          <Typography variant="caption" sx={{ flex: 1, fontWeight: 600 }}>
-            {pending > 0
-              ? `${pending} cita${pending === 1 ? '' : 's'} por confirmar`
-              : 'Todo al día'}
-          </Typography>
-        </ButtonBase>
-      </Box>
+          >
+            <FiberManualRecordRoundedIcon
+              sx={{
+                fontSize: 10,
+                color: pending > 0 ? palette.primary : palette.success,
+              }}
+            />
+            <Typography variant="caption" sx={{ flex: 1, fontWeight: 600 }}>
+              {pending > 0
+                ? `${pending} cita${pending === 1 ? '' : 's'} por confirmar`
+                : 'Todo al día'}
+            </Typography>
+          </ButtonBase>
+        </Box>
+      ) : null}
     </Box>
   );
 }

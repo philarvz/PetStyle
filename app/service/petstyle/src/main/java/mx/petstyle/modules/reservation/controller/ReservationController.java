@@ -2,6 +2,7 @@ package mx.petstyle.modules.reservation.controller;
 
 import jakarta.validation.Valid;
 import mx.petstyle.kernel.ApiResponse;
+import mx.petstyle.kernel.CurrentUser;
 import mx.petstyle.modules.reservation.dto.ConfirmReservationsRequest;
 import mx.petstyle.modules.reservation.dto.ReservationDTO;
 import mx.petstyle.modules.reservation.dto.SaveReservationRequest;
@@ -28,9 +29,11 @@ import java.util.Map;
 public class ReservationController {
 
     private final ReservationService service;
+    private final CurrentUser currentUser;
 
-    public ReservationController(ReservationService service) {
+    public ReservationController(ReservationService service, CurrentUser currentUser) {
         this.service = service;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
@@ -39,7 +42,12 @@ public class ReservationController {
             @RequestParam(required = false) ReservationStatus status
     ) {
         LocalDate day = date != null ? date : LocalDate.now();
-        var items = service.listForDay(day, status).stream().map(ReservationDTO::from).toList();
+        Long stylistScope = currentUser.stylistIdForScopedView();
+        var items = service.listForDay(day, status).stream()
+                .filter(r -> stylistScope == null
+                        || (r.getStylist() != null && stylistScope.equals(r.getStylist().getId())))
+                .map(ReservationDTO::from)
+                .toList();
         return ResponseEntity.ok(ApiResponse.ok("Reservaciones", items));
     }
 

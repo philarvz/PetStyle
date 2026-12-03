@@ -3,9 +3,6 @@ package mx.petstyle.modules.user.dto;
 import mx.petstyle.modules.user.model.Role;
 import mx.petstyle.modules.user.model.User;
 
-/**
- * Representacion publica de un usuario. Nunca incluye el password hash.
- */
 public record UserDTO(
         Long id,
         String name,
@@ -13,9 +10,14 @@ public record UserDTO(
         Role role,
         String avatarUrl,
         boolean active,
-        boolean mustChangePassword
+        boolean mustChangePassword,
+        Long stylistId
 ) {
     public static UserDTO from(User u) {
+        return from(u, null);
+    }
+
+    public static UserDTO from(User u, Long stylistId) {
         return new UserDTO(
                 u.getId(),
                 u.getName(),
@@ -23,7 +25,8 @@ public record UserDTO(
                 u.getRole(),
                 u.getAvatarUrl(),
                 u.isActive(),
-                u.isMustChangePassword()
+                u.isMustChangePassword(),
+                stylistId
         );
     }
 }

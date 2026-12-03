@@ -15,8 +15,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { REALTIME_POLL_INTERVAL_MS } from '@/api/queryClient';
+import { useAuth } from '@/auth/AuthContext';
+import { usePermissions } from '@/auth/permissions';
 import { getDashboardSummary } from '../api';
 import { KpiGrid } from '../components/KpiGrid';
+import { PersonalKpiGrid } from '../components/PersonalKpiGrid';
 import { PopularPackages } from '../components/PopularPackages';
 import { TrackingTable } from '../components/TrackingTable';
 
@@ -46,6 +49,8 @@ function formatHuman(iso: string): string {
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const perms = usePermissions();
   const [date, setDate] = useState<string>(todayIso());
 
   const summaryQuery = useQuery({
@@ -53,6 +58,16 @@ export function DashboardPage() {
     queryFn: () => getDashboardSummary(date),
     refetchInterval: REALTIME_POLL_INTERVAL_MS,
   });
+
+  const firstName = user?.name?.split(' ')[0] ?? '';
+  const scopedToPersonal = perms.isFloorStaff;
+
+  const title = scopedToPersonal
+    ? `Hola ${firstName}, esta es tu agenda`
+    : 'Panel de estética y spa';
+  const subtitle = scopedToPersonal
+    ? 'Solo se muestran tus propias citas, su avance y lo que aún tienes por entregar.'
+    : 'Reservaciones, ingresos y avance del día en tiempo casi real.';
 
   return (
     <Box>
@@ -64,9 +79,9 @@ export function DashboardPage() {
         sx={{ mb: 3 }}
       >
         <Box>
-          <Typography variant="h4">Panel de estética y spa</Typography>
+          <Typography variant="h4">{title}</Typography>
           <Typography variant="body2" color="text.secondary">
-            Reservaciones, ingresos y avance del día en tiempo casi real.
+            {subtitle}
           </Typography>
         </Box>
 
@@ -86,17 +101,20 @@ export function DashboardPage() {
               <ChevronRightRoundedIcon />
             </IconButton>
           </Stack>
-          <Button variant="outlined" onClick={() => navigate('/paquetes')}>
-            Crear paquete
-          </Button>
-          <Button
-            variant="contained"
-            startIcon={<AddRoundedIcon />}
-            onClick={() => navigate('/reservaciones')}
-          >
-            Agendar cita
-          </Button>
-
+          {perms.canManageCatalog ? (
+            <Button variant="outlined" onClick={() => navigate('/paquetes')}>
+              Crear paquete
+            </Button>
+          ) : null}
+          {perms.canManageReservations ? (
+            <Button
+              variant="contained"
+              startIcon={<AddRoundedIcon />}
+              onClick={() => navigate('/reservaciones')}
+            >
+              Agendar cita
+            </Button>
+          ) : null}
         </Stack>
       </Stack>
 
@@ -112,10 +130,14 @@ export function DashboardPage() {
         <Alert severity="error" sx={{ mt: 2 }}>
           No se pudo cargar el resumen. Intenta recargar.
         </Alert>
+      ) : scopedToPersonal ? (
+        <Stack spacing={3} sx={{ mt: 2 }}>
+          <PersonalKpiGrid summary={summaryQuery.data} />
+          <TrackingTable rows={summaryQuery.data.tracking} />
+        </Stack>
       ) : (
         <Stack spacing={3} sx={{ mt: 2 }}>
           <KpiGrid summary={summaryQuery.data} />
-
           <Box
             sx={{
               display: 'grid',
