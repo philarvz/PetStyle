@@ -1,6 +1,7 @@
 package mx.petstyle.modules.stage.service;
 
 import mx.petstyle.kernel.ApiException;
+import mx.petstyle.modules.notification.service.NotificationService;
 import mx.petstyle.modules.reservation.model.Reservation;
 import mx.petstyle.modules.reservation.model.ReservationStatus;
 import mx.petstyle.modules.reservation.repository.ReservationRepository;
@@ -31,9 +32,15 @@ public class TrackingService {
     );
 
     private final ReservationRepository reservationRepository;
+    private final NotificationService notificationService;
+    private final mx.petstyle.modules.audit.service.AuditService auditService;
 
-    public TrackingService(ReservationRepository reservationRepository) {
+    public TrackingService(ReservationRepository reservationRepository,
+                           NotificationService notificationService,
+                           mx.petstyle.modules.audit.service.AuditService auditService) {
         this.reservationRepository = reservationRepository;
+        this.notificationService = notificationService;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -62,7 +69,10 @@ public class TrackingService {
             first.setStartedAt(LocalDateTime.now());
         }
         res.setStatus(ReservationStatus.EN_CURSO);
-        return reservationRepository.save(res);
+        Reservation stored = reservationRepository.save(res);
+        auditService.record("TRACKING_CHECK_IN", "Reservation", stored.getId(),
+                "Ingreso registrado " + stored.getCode());
+        return stored;
     }
 
     @Transactional
@@ -90,7 +100,12 @@ public class TrackingService {
             // La ultima etapa quedo lista -> la reservacion esta lista para entrega.
             res.setStatus(ReservationStatus.LISTA);
         }
-        return reservationRepository.save(res);
+        Reservation stored = reservationRepository.save(res);
+        auditService.record("TRACKING_STAGE_ADVANCED", "Reservation", stored.getId(),
+                "Etapa avanzada " + stored.getCode(),
+                java.util.Map.of("stage", current.getName(),
+                        "status", stored.getStatus().name()));
+        return stored;
     }
 
     @Transactional
@@ -101,8 +116,12 @@ public class TrackingService {
             throw ApiException.badRequest(
                     "Solo se puede avisar al tutor cuando la reservacion esta LISTA");
         }
+        notificationService.notifyReady(res);
         res.setNotifiedAt(LocalDateTime.now());
-        return reservationRepository.save(res);
+        Reservation stored = reservationRepository.save(res);
+        auditService.record("TRACKING_NOTIFIED", "Reservation", stored.getId(),
+                "Tutor avisado para " + stored.getCode());
+        return stored;
     }
 
     @Transactional
@@ -115,6 +134,7 @@ public class TrackingService {
         int count = 0;
         for (Reservation r : ready) {
             if (r.getNotifiedAt() == null) {
+                notificationService.notifyReady(r);
                 r.setNotifiedAt(now);
                 reservationRepository.save(r);
                 count++;
@@ -131,7 +151,10 @@ public class TrackingService {
                     "La reservacion debe estar LISTA para marcarse como entregada");
         }
         res.setStatus(ReservationStatus.ENTREGADA);
-        return reservationRepository.save(res);
+        Reservation stored = reservationRepository.save(res);
+        auditService.record("TRACKING_DELIVERED", "Reservation", stored.getId(),
+                "Reservación entregada " + stored.getCode());
+        return stored;
     }
 
     @Transactional
@@ -145,7 +168,7 @@ public class TrackingService {
 
     private Reservation loadForTracking(Long id) {
         return reservationRepository.findByIdForTracking(id)
-                .orElseThrow(() -> ApiException.notFound("Reservacion no encontrada: " + id));
+                .orElseThrow(() -> ApiException.notFound("Reservación no encontrada: " + id));
     }
 
     private void createDefaultStages(Reservation res) {

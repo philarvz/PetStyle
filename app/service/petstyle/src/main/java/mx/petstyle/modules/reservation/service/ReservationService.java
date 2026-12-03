@@ -43,6 +43,7 @@ public class ReservationService {
     private final CatalogPackageRepository packageRepository;
     private final CatalogServiceRepository serviceRepository;
     private final EntityManager entityManager;
+    private final mx.petstyle.modules.audit.service.AuditService auditService;
 
     public ReservationService(ReservationRepository repository,
                               PetRepository petRepository,
@@ -50,7 +51,8 @@ public class ReservationService {
                               StylistRepository stylistRepository,
                               CatalogPackageRepository packageRepository,
                               CatalogServiceRepository serviceRepository,
-                              EntityManager entityManager) {
+                              EntityManager entityManager,
+                              mx.petstyle.modules.audit.service.AuditService auditService) {
         this.repository = repository;
         this.petRepository = petRepository;
         this.stationRepository = stationRepository;
@@ -58,6 +60,7 @@ public class ReservationService {
         this.packageRepository = packageRepository;
         this.serviceRepository = serviceRepository;
         this.entityManager = entityManager;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -78,7 +81,7 @@ public class ReservationService {
     @Transactional(readOnly = true)
     public Reservation get(Long id) {
         return repository.findByIdFetching(id)
-                .orElseThrow(() -> ApiException.notFound("Reservacion no encontrada: " + id));
+                .orElseThrow(() -> ApiException.notFound("Reservación no encontrada: " + id));
     }
 
     @Transactional
@@ -89,7 +92,15 @@ public class ReservationService {
         // Primer save para asignar id, luego se completa el code RES-#### (RN-01).
         Reservation saved = repository.saveAndFlush(res);
         saved.setCode(formatCode(saved.getId()));
-        return repository.save(saved);
+        Reservation stored = repository.save(saved);
+        auditService.record(
+                "RESERVATION_CREATED",
+                "Reservation",
+                stored.getId(),
+                "Reservación creada " + stored.getCode(),
+                java.util.Map.of("stationId", stored.getStation().getId(),
+                        "startAt", stored.getStartAt().toString()));
+        return stored;
     }
 
     @Transactional
@@ -101,7 +112,13 @@ public class ReservationService {
                     "No se puede editar una reservacion " + res.getStatus());
         }
         apply(res, r, id);
-        return repository.save(res);
+        Reservation stored = repository.save(res);
+        auditService.record(
+                "RESERVATION_UPDATED",
+                "Reservation",
+                stored.getId(),
+                "Reservación actualizada " + stored.getCode());
+        return stored;
     }
 
     @Transactional
