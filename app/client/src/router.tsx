@@ -32,7 +32,10 @@ export const router = createBrowserRouter(
           { path: '/seguimiento', element: <TrackingBoardPage /> },
           { path: '/seguimiento/:code', element: <TrackingDetailPage /> },
           { path: '/clientes', element: <ClientsPage /> },
-          { path: '/auditoria', element: <AuditPage /> },
+          {
+            element: <ProtectedRoute roles={['ADMIN']} />,
+            children: [{ path: '/auditoria', element: <AuditPage /> }],
+          },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },

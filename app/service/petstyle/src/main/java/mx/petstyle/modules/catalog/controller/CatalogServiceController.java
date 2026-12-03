@@ -13,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -54,6 +55,7 @@ public class CatalogServiceController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN','ESTILISTA_LIDER')")
     public ResponseEntity<ApiResponse> create(@Valid @RequestBody SaveServiceRequest body) {
         var created = service.create(body);
         return ResponseEntity.status(201)
@@ -61,6 +63,7 @@ public class CatalogServiceController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','ESTILISTA_LIDER')")
     public ResponseEntity<ApiResponse> update(@PathVariable Long id,
                                               @Valid @RequestBody SaveServiceRequest body) {
         var updated = service.update(id, body);
@@ -68,6 +71,7 @@ public class CatalogServiceController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAnyRole('ADMIN','ESTILISTA_LIDER')")
     public ResponseEntity<ApiResponse> changeStatus(@PathVariable Long id,
                                                     @RequestParam ServiceStatus value) {
         var updated = service.changeStatus(id, value);
@@ -75,6 +79,7 @@ public class CatalogServiceController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse> delete(@PathVariable Long id) {
         service.delete(id);
         return ResponseEntity.ok(ApiResponse.ok("Servicio eliminado", null));
