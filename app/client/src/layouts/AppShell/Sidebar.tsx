@@ -17,6 +17,7 @@ import SpaRoundedIcon from '@mui/icons-material/SpaRounded';
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import TimelineRoundedIcon from '@mui/icons-material/TimelineRounded';
 import PeopleRoundedIcon from '@mui/icons-material/PeopleRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { palette } from '@/theme';
@@ -42,6 +43,7 @@ const items: Item[] = [
   { to: '/paquetes', label: 'Paquetes', icon: <Inventory2RoundedIcon /> },
   { to: '/seguimiento', label: 'Seguimiento', icon: <TimelineRoundedIcon /> },
   { to: '/clientes', label: 'Clientes', icon: <PeopleRoundedIcon /> },
+  { to: '/auditoria', label: 'Auditoría', icon: <HistoryRoundedIcon /> },
 ];
 
 export function Sidebar() {

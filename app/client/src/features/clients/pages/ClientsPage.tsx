@@ -28,6 +28,7 @@ import {
 } from '../api';
 import { MembershipChip } from '../components/MembershipChip';
 import { TutorFormDialog } from '../components/TutorFormDialog';
+import { EmptyState } from '@/components/EmptyState';
 import { downloadCsv, tutorsToCsv } from '../lib/csv';
 import type { Tutor } from '../types';
 
@@ -249,9 +250,26 @@ export function ClientsPage() {
           disableRowSelectionOnClick
           pageSizeOptions={[10, 25, 50]}
           initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
+          slots={{
+            noRowsOverlay: () => (
+              <EmptyState
+                icon={<PetsRoundedIcon />}
+                title="Aun no hay clientes"
+                description="Da de alta un tutor con sus mascotas para empezar a agendar citas."
+                action={{
+                  label: '+ Nuevo cliente',
+                  onClick: () => {
+                    setEditing(null);
+                    setDialogOpen(true);
+                  },
+                }}
+              />
+            ),
+          }}
           sx={{
             border: `1px solid ${palette.sidebarBorder}`,
             '& .MuiDataGrid-columnHeaders': { bgcolor: palette.surface },
+            '& .MuiDataGrid-overlayWrapper': { minHeight: 280 },
           }}
         />
       </Box>
