@@ -48,6 +48,9 @@ public class DashboardService {
         LocalDateTime dayEnd = day.plusDays(1).atStartOfDay();
 
         List<Reservation> reservations = reservationRepository.findForDay(dayStart, dayEnd);
+        // Inicializar stages explicitamente: findForDay solo trae addons para
+        // evitar MultipleBagFetchException y stages se quedan como proxy.
+        reservations.forEach(r -> r.getStages().size());
 
         int pending = countByStatus(reservations, ReservationStatus.PENDIENTE)
                 + countByStatus(reservations, ReservationStatus.CONFIRMADA);
