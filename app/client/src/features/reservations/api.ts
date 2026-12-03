@@ -46,6 +46,13 @@ export async function listReservations(params: {
   return data.data;
 }
 
+export async function listReservationHistory(days = 30): Promise<Reservation[]> {
+  const { data } = await api.get<{ data: Reservation[] }>('/reservations/history', {
+    params: { days },
+  });
+  return data.data;
+}
+
 export async function getPendingCount(): Promise<number> {
   const { data } = await api.get<{ data: { count: number } }>('/reservations/pending-count');
   return data.data.count;

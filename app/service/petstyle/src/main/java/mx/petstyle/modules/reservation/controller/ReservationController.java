@@ -57,6 +57,19 @@ public class ReservationController {
                 ApiResponse.ok("Reservaciones pendientes", Map.of("count", service.countPending())));
     }
 
+    @GetMapping("/history")
+    public ResponseEntity<ApiResponse> history(
+            @RequestParam(defaultValue = "30") int days
+    ) {
+        Long stylistScope = currentUser.stylistIdForScopedView();
+        var items = service.history(days).stream()
+                .filter(r -> stylistScope == null
+                        || (r.getStylist() != null && stylistScope.equals(r.getStylist().getId())))
+                .map(ReservationDTO::from)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.ok("Historial de reservaciones", items));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse> get(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok("Reservación", ReservationDTO.from(service.get(id))));

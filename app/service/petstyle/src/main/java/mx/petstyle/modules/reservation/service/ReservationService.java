@@ -84,6 +84,16 @@ public class ReservationService {
     }
 
     @Transactional(readOnly = true)
+    public List<Reservation> history(int days) {
+        LocalDate today = LocalDate.now();
+        LocalDateTime to = today.atStartOfDay();
+        LocalDateTime from = today.minusDays(Math.max(1, Math.min(days, 90))).atStartOfDay();
+        List<Reservation> items = repository.findBetweenOrderDesc(from, to);
+        items.forEach(r -> r.getStages().size());
+        return items;
+    }
+
+    @Transactional(readOnly = true)
     public Reservation get(Long id) {
         Reservation res = repository.findByIdFetching(id)
                 .orElseThrow(() -> ApiException.notFound("Reservación no encontrada: " + id));

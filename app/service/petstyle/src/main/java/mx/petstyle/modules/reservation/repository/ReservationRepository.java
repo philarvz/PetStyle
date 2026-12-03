@@ -81,6 +81,22 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
                                          @Param("dayStart") LocalDateTime dayStart,
                                          @Param("dayEnd") LocalDateTime dayEnd);
 
+    @Query("""
+            SELECT DISTINCT r FROM Reservation r
+            JOIN FETCH r.pet p
+            JOIN FETCH p.tutor
+            JOIN FETCH r.station
+            JOIN FETCH r.stylist
+            LEFT JOIN FETCH r.basePackage
+            LEFT JOIN FETCH r.baseService
+            LEFT JOIN FETCH r.addons a
+            LEFT JOIN FETCH a.service
+            WHERE r.startAt >= :from AND r.startAt < :to
+            ORDER BY r.startAt DESC
+            """)
+    List<Reservation> findBetweenOrderDesc(@Param("from") LocalDateTime from,
+                                           @Param("to") LocalDateTime to);
+
     /**
      * Carga la reservacion + relaciones + stages ordenados para el detalle
      * de tracking y para las mutaciones del TrackingService.
