@@ -45,9 +45,21 @@ public class TrackingService {
 
     @Transactional(readOnly = true)
     public List<Reservation> boardForDay(LocalDate date) {
+        return boardForDay(date, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Reservation> boardForDay(LocalDate date, Long stylistIdFilter) {
         LocalDateTime dayStart = date.atStartOfDay();
         LocalDateTime dayEnd = date.plusDays(1).atStartOfDay();
-        return reservationRepository.findForTrackingBoard(dayStart, dayEnd);
+        var items = reservationRepository.findForTrackingBoard(dayStart, dayEnd);
+        if (stylistIdFilter == null) {
+            return items;
+        }
+        return items.stream()
+                .filter(r -> r.getStylist() != null
+                        && stylistIdFilter.equals(r.getStylist().getId()))
+                .toList();
     }
 
     @Transactional

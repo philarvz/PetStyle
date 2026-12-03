@@ -43,14 +43,24 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public DashboardSummaryDTO summary(LocalDate date) {
+        return summary(date, null);
+    }
+
+    @Transactional(readOnly = true)
+    public DashboardSummaryDTO summary(LocalDate date, Long stylistScope) {
         LocalDate day = date != null ? date : LocalDate.now();
         LocalDateTime dayStart = day.atStartOfDay();
         LocalDateTime dayEnd = day.plusDays(1).atStartOfDay();
 
-        List<Reservation> reservations = reservationRepository.findForDay(dayStart, dayEnd);
-        // Inicializar stages explicitamente: findForDay solo trae addons para
-        // evitar MultipleBagFetchException y stages se quedan como proxy.
-        reservations.forEach(r -> r.getStages().size());
+        List<Reservation> all = reservationRepository.findForDay(dayStart, dayEnd);
+        all.forEach(r -> r.getStages().size());
+
+        List<Reservation> reservations = stylistScope == null
+                ? all
+                : all.stream()
+                        .filter(r -> r.getStylist() != null
+                                && stylistScope.equals(r.getStylist().getId()))
+                        .toList();
 
         int pending = countByStatus(reservations, ReservationStatus.PENDIENTE)
                 + countByStatus(reservations, ReservationStatus.CONFIRMADA);
@@ -60,21 +70,27 @@ public class DashboardService {
         int canceled = countByStatus(reservations, ReservationStatus.CANCELADA)
                 + countByStatus(reservations, ReservationStatus.NO_SHOW);
 
-        long revenue = reservations.stream()
+        // Un estilista no ve ingresos ni ocupacion del centro ni comparativos
+        // semanales ni top paquetes. Solo su agenda del dia.
+        boolean scoped = stylistScope != null;
+        long revenue = scoped ? 0L : reservations.stream()
                 .filter(r -> r.getStatus() != ReservationStatus.CANCELADA
                         && r.getStatus() != ReservationStatus.NO_SHOW)
                 .mapToLong(r -> r.getTotalCents() == null ? 0 : r.getTotalCents())
                 .sum();
-
-        int occupancyPct = computeOccupancy(reservations, day);
+        int occupancyPct = scoped ? 0 : computeOccupancy(reservations, day);
         int avgProgressPct = computeAverageProgress(reservations);
 
         List<DashboardReservationRow> tracking = reservations.stream()
                 .map(DashboardReservationRow::from)
                 .toList();
 
-        WeeklyKpiDTO weekly = computeWeeklyKpi(day);
-        List<PopularPackageRow> popular = computePopularPackages(day);
+        WeeklyKpiDTO weekly = scoped
+                ? new WeeklyKpiDTO(0, 0, 0, 0, null, null)
+                : computeWeeklyKpi(day);
+        List<PopularPackageRow> popular = scoped
+                ? List.of()
+                : computePopularPackages(day);
 
         return new DashboardSummaryDTO(
                 day,
