@@ -30,4 +30,11 @@ public interface StylistRepository extends JpaRepository<Stylist, Long> {
             WHERE s.id = :id
             """)
     Optional<Stylist> findByIdFetchingUser(Long id);
+
+    @Query("""
+            SELECT s FROM Stylist s
+            WHERE s.user IS NOT NULL
+              AND LOWER(s.user.email) = LOWER(:email)
+            """)
+    Optional<Stylist> findByUserEmail(String email);
 }
