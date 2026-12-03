@@ -1,0 +1,13 @@
+# Opcional: conecta la API a la red de la BD cuando es distinta de ENV_NETWORK
+# (p. ej. ENV_NETWORK=environment_default y ENV_DB_NETWORK=petstyle-test-net).
+# Jenkins lo agrega solo si el .env define ENV_DB_NETWORK distinto de ENV_NETWORK.
+services:
+  petstyle-api:
+    networks:
+      - app
+      - db
+
+networks:
+  db:
+    name: ${ENV_DB_NETWORK:?}
+    external: true
