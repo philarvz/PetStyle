@@ -1,12 +1,14 @@
-# >>> PetStyle (pet-eco.duckdns.org) >>>
-# Bloques agregados al final de ~/environment/nginx/default.conf (proxy inverso compartido).
-# prod: pet-eco.duckdns.org        -> petstyle-front-prod:80 / petstyle-api-prod:8080
-# test: test.pet-eco.duckdns.org   -> petstyle-front-test:80 / petstyle-api-test:8080
+# >>> PetStyle (${PETSTYLE_DOMAIN}) >>>
+# Plantilla para un proxy nginx en CONTENEDOR (opcion B del .env). Se genera con envsubst
+# limitado a las variables PETSTYLE_DOMAIN y PETSTYLE_TEST_DOMAIN (comando en app/DEPLOY.md),
+# para no tocar las variables propias de nginx como $host.
+# prod: ${PETSTYLE_DOMAIN}        -> petstyle-front-prod:80 / petstyle-api-prod:8080
+# test: ${PETSTYLE_TEST_DOMAIN}   -> petstyle-front-test:80 / petstyle-api-test:8080
 # Los contenedores no publican puertos: nginx los resuelve por nombre en la red environment_default.
 
 server {
     listen 80;
-    server_name pet-eco.duckdns.org test.pet-eco.duckdns.org;
+    server_name ${PETSTYLE_DOMAIN} ${PETSTYLE_TEST_DOMAIN};
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -19,10 +21,10 @@ server {
 
 server {
     listen 443 ssl;
-    server_name pet-eco.duckdns.org;
+    server_name ${PETSTYLE_DOMAIN};
 
-    ssl_certificate     /etc/letsencrypt/live/pet-eco.duckdns.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/pet-eco.duckdns.org/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/${PETSTYLE_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${PETSTYLE_DOMAIN}/privkey.pem;
 
     # DNS interno de Docker: resuelve en cada peticion (nginx arranca aunque un contenedor este apagado)
     resolver 127.0.0.11 valid=10s ipv6=off;
@@ -49,10 +51,10 @@ server {
 
 server {
     listen 443 ssl;
-    server_name test.pet-eco.duckdns.org;
+    server_name ${PETSTYLE_TEST_DOMAIN};
 
-    ssl_certificate     /etc/letsencrypt/live/pet-eco.duckdns.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/pet-eco.duckdns.org/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/${PETSTYLE_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${PETSTYLE_DOMAIN}/privkey.pem;
 
     resolver 127.0.0.11 valid=10s ipv6=off;
     set $petstyle_front http://petstyle-front-test:80;

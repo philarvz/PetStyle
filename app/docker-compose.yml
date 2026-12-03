@@ -1,17 +1,23 @@
-# PetStyle: front + API en un solo proyecto compose por ambiente.
-#   test -> docker compose -p petstyle-test  (petstyle-front-test, petstyle-api-test)
-#   prod -> docker compose -p petstyle-prod  (petstyle-front-prod, petstyle-api-prod)
-# Sin puertos en el host: nginx (proxy inverso) los alcanza por nombre en environment_default.
-# La BD (petstyle-db-<env>) vive aparte en app/database y se comparte por la red petstyle-<env>-net.
+# PetStyle: front + API por ambiente (test | prod). La BD vive aparte (app/database o la que ya tengas).
+#
+# Archivo base: SIN puertos en el host. Todo lo que cambia entre instalaciones sale del .env:
+#   ENV_STAGE        test | prod (Jenkins lo fija segun la rama; si falta se usa ENV_IMAGE_TAG)
+#   ENV_NETWORK      red Docker externa donde viven front y API (default: petuniverse-net)
+#   ENV_DB_NETWORK   (opcional) red de la BD si es distinta -> agrega docker-compose.db-network.yml
+#   ENV_HOST_API_PORT / ENV_HOST_WEB_PORT (opcionales) -> publica puertos con docker-compose.ports.yml
+#
+# Ejemplos:
+#   Proxy en contenedor (sin puertos):  -f docker-compose.yml -f docker-compose.db-network.yml
+#   Proxy en el host (puertos, como antes): -f docker-compose.yml -f docker-compose.ports.yml
 services:
   petstyle-api:
-    image: petstyle-api:${ENV_STAGE:?ENV_STAGE requerido}
+    image: petstyle-api:${ENV_STAGE:-${ENV_IMAGE_TAG:?Define ENV_STAGE (test o prod)}}
     build:
       context: ./service
-    container_name: petstyle-api-${ENV_STAGE:?ENV_STAGE requerido}
+    container_name: ${ENV_API_CONTAINER:-petstyle-api-${ENV_STAGE:-${ENV_IMAGE_TAG}}}
     restart: unless-stopped
     environment:
-      DC_SERVER_PORT: "8080"
+      DC_SERVER_PORT: ${ENV_SERVER_PORT:-8080}
       DC_SPRING_PROFILE: ${ENV_SPRING_PROFILE:?}
       DC_DB_HOST: ${ENV_DB_HOST:?}
       DC_DB_PORT: ${ENV_DB_PORT:-3306}
@@ -24,20 +30,18 @@ services:
       DC_CORS_ALLOWED_ORIGINS: ${ENV_CORS_ALLOWED_ORIGINS:?}
       TZ: America/Mexico_City
     expose:
-      - "8080"
+      - "${ENV_SERVER_PORT:-8080}"
     mem_limit: 512m
     networks:
-      - proxy
-      - backend
+      - app
 
   petstyle-front:
-    image: petstyle-front:${ENV_STAGE:?ENV_STAGE requerido}
+    image: petstyle-front:${ENV_STAGE:-${ENV_IMAGE_TAG:?Define ENV_STAGE (test o prod)}}
     build:
       context: ./client
       args:
-        # Prefijo publico de Vite (build-time). Cada ambiente vive en su propio host, asi que es "/".
-        VITE_BASE_PATH: /
-    container_name: petstyle-front-${ENV_STAGE:?ENV_STAGE requerido}
+        VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
+    container_name: ${ENV_FRONT_CONTAINER:-petstyle-front-${ENV_STAGE:-${ENV_IMAGE_TAG}}}
     restart: unless-stopped
     environment:
       # Inyectada en runtime por docker-entrypoint.d/20-petstyle-env.sh en window.__PETSTYLE_ENV__
@@ -48,12 +52,9 @@ services:
     depends_on:
       - petstyle-api
     networks:
-      - proxy
+      - app
 
 networks:
-  proxy:
-    name: environment_default
-    external: true
-  backend:
-    name: petstyle-${ENV_STAGE:?}-net
+  app:
+    name: ${ENV_NETWORK:-petuniverse-net}
     external: true
