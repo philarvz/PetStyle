@@ -1,10 +1,10 @@
-// Pipeline de la API de PetStyle. Jobs: petstyle-api-test (rama test) y petstyle-api-prod (rama prod).
+// Pipeline de PetStyle (front + API). Jobs: petstyle-test (rama test) y petstyle-prod (rama prod).
 pipeline {
     agent any
     options { disableConcurrentBuilds() }
     environment {
-        PROJECT     = 'api'
-        PROJECT_DIR = 'app/service'
+        COMPOSE_FILE_PATH = 'app/docker-compose.yml'
+        ENV_PATH          = 'app/.env'
     }
     stages {
         stage('Resolver ambiente') {
@@ -18,8 +18,8 @@ pipeline {
                         error("Rama no soportada para deploy: '${branch}'. Solo 'test' o 'prod'.")
                     }
                     env.DEPLOY_ENV           = branch
-                    env.COMPOSE_PROJECT_NAME = "petstyle-${env.PROJECT}-${branch}"
-                    env.ENV_CREDENTIAL_ID    = "petstyle_${env.PROJECT}_${branch}_env"
+                    env.COMPOSE_PROJECT_NAME = "petstyle-${branch}"
+                    env.ENV_CREDENTIAL_ID    = "petstyle_${branch}_env"
                     echo "Ambiente: ${env.DEPLOY_ENV} | Proyecto compose: ${env.COMPOSE_PROJECT_NAME} | Credencial: ${env.ENV_CREDENTIAL_ID}"
                 }
             }
@@ -27,15 +27,15 @@ pipeline {
         stage('Cargar .env') {
             steps {
                 withCredentials([file(credentialsId: env.ENV_CREDENTIAL_ID, variable: 'ENV_FILE')]) {
-                    sh 'cp "$ENV_FILE" "$PROJECT_DIR/.env" && chmod 600 "$PROJECT_DIR/.env"'
+                    sh 'cp "$ENV_FILE" "$ENV_PATH" && chmod 600 "$ENV_PATH"'
                 }
             }
         }
-        stage('Esperar BD') {
+        stage('Verificar BD') {
             steps {
-                // El job de la BD del mismo ambiente puede estar corriendo en paralelo (mismo webhook)
+                // La BD (app/database) no tiene pipeline: debe estar arriba y sana antes del deploy
                 sh '''
-                    for i in $(seq 1 60); do
+                    for i in $(seq 1 30); do
                       STATUS=$(docker inspect -f '{{.State.Health.Status}}' petstyle-db-$DEPLOY_ENV 2>/dev/null || echo ausente)
                       [ "$STATUS" = "healthy" ] && { echo "petstyle-db-$DEPLOY_ENV healthy"; exit 0; }
                       echo "Esperando petstyle-db-$DEPLOY_ENV ($STATUS)..."; sleep 10
@@ -44,14 +44,14 @@ pipeline {
                 '''
             }
         }
-        stage('Pruebas') {
+        stage('Pruebas API') {
             steps {
                 // mvn test dentro de un contenedor, conectado a la BD del ambiente
                 sh '''
-                    set -a; . "$PROJECT_DIR/.env"; set +a
+                    set -a; . "$ENV_PATH"; set +a
                     docker run --rm --network "petstyle-$DEPLOY_ENV-net" \
                       -v petstyle-maven-cache:/root/.m2 \
-                      -v "$WORKSPACE/$PROJECT_DIR/petstyle":/src:ro \
+                      -v "$WORKSPACE/app/service/petstyle":/src:ro \
                       -e DC_SPRING_PROFILE="$ENV_SPRING_PROFILE" \
                       -e DC_DB_HOST="$ENV_DB_HOST" -e DC_DB_PORT="$ENV_DB_PORT" \
                       -e DC_DB_NAME="$ENV_DB_NAME" -e DC_DB_USER="$ENV_DB_USER" -e DC_DB_PASS="$ENV_DB_PASS" \
@@ -63,14 +63,16 @@ pipeline {
                 '''
             }
         }
-        stage('Construir imagen') {
+        stage('Construir imagenes') {
             steps {
-                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $PROJECT_DIR/docker-compose.yml --env-file $PROJECT_DIR/.env build'
+                // Secuencial para no agotar la RAM de la EC2 (API = Maven, front = npm + tsc + vite)
+                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $COMPOSE_FILE_PATH --env-file $ENV_PATH build petstyle-api'
+                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $COMPOSE_FILE_PATH --env-file $ENV_PATH build petstyle-front'
             }
         }
         stage('Desplegar') {
             steps {
-                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $PROJECT_DIR/docker-compose.yml --env-file $PROJECT_DIR/.env up -d --remove-orphans'
+                sh 'docker compose -p $COMPOSE_PROJECT_NAME -f $COMPOSE_FILE_PATH --env-file $ENV_PATH up -d --remove-orphans'
             }
         }
         stage('Verificar') {
@@ -78,19 +80,20 @@ pipeline {
                 sh '''
                     for i in $(seq 1 36); do
                       if docker logs petstyle-api-$DEPLOY_ENV 2>&1 | grep -q 'Started .* in '; then
-                        echo "petstyle-api-$DEPLOY_ENV arriba"; exit 0
+                        echo "petstyle-api-$DEPLOY_ENV arriba"; break
                       fi
+                      [ "$i" = 36 ] && { docker logs --tail 60 petstyle-api-$DEPLOY_ENV; exit 1; }
                       sleep 5
                     done
-                    docker logs --tail 60 petstyle-api-$DEPLOY_ENV
-                    exit 1
+                    docker exec petstyle-front-$DEPLOY_ENV wget -q -O /dev/null http://127.0.0.1/ \
+                      && echo "petstyle-front-$DEPLOY_ENV responde"
                 '''
             }
         }
     }
     post {
-        always  { sh 'rm -f "$PROJECT_DIR/.env"' }
-        success { echo "API '${env.DEPLOY_ENV}' desplegada." }
-        failure { echo "Fallo el deploy de la API '${env.DEPLOY_ENV}'. Revisa los logs." }
+        always  { sh 'rm -f "$ENV_PATH"' }
+        success { echo "PetStyle '${env.DEPLOY_ENV}' (front + API) desplegado." }
+        failure { echo "Fallo el deploy de PetStyle '${env.DEPLOY_ENV}'. Revisa los logs." }
     }
 }
