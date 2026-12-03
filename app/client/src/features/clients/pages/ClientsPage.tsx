@@ -29,6 +29,8 @@ import {
 import { MembershipChip } from '../components/MembershipChip';
 import { TutorFormDialog } from '../components/TutorFormDialog';
 import { EmptyState } from '@/components/EmptyState';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { useConfirm } from '@/components/useConfirm';
 import { usePermissions } from '@/auth/permissions';
 import { downloadCsv, tutorsToCsv } from '../lib/csv';
 import type { Tutor } from '../types';
@@ -48,6 +50,7 @@ type Row = {
 export function ClientsPage() {
   const queryClient = useQueryClient();
   const perms = usePermissions();
+  const confirm = useConfirm();
   const [search, setSearch] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Tutor | null>(null);
@@ -171,11 +174,16 @@ export function ClientsPage() {
                 <Button
                   size="small"
                   color="error"
-                  onClick={() => {
-                    if (window.confirm(`¿Eliminar a ${p.row.tutor.name} y sus mascotas?`)) {
-                      deleteMutation.mutate(p.row.tutor.id);
-                    }
-                  }}
+                  onClick={() =>
+                    confirm.ask({
+                      title: `Eliminar a ${p.row.tutor.name}`,
+                      description:
+                        'Se borrará el tutor con todas sus mascotas y su historial. Esta acción no se puede deshacer.',
+                      confirmLabel: 'Eliminar cliente',
+                      tone: 'danger',
+                      onAccept: () => deleteMutation.mutateAsync(p.row.tutor.id),
+                    })
+                  }
                 >
                   Eliminar
                 </Button>
@@ -302,6 +310,20 @@ export function ClientsPage() {
         onClose={() => setDialogOpen(false)}
         onSubmit={(payload) => saveMutation.mutateAsync(payload).then(() => undefined)}
       />
+
+      {confirm.request ? (
+        <ConfirmDialog
+          open={confirm.open}
+          loading={confirm.loading}
+          title={confirm.request.title}
+          description={confirm.request.description}
+          confirmLabel={confirm.request.confirmLabel}
+          cancelLabel={confirm.request.cancelLabel}
+          tone={confirm.request.tone}
+          onConfirm={confirm.confirm}
+          onCancel={confirm.cancel}
+        />
+      ) : null}
     </Box>
   );
 }
