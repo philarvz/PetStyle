@@ -18,6 +18,9 @@ import { EmployeesPage } from '@/features/employees/pages/EmployeesPage';
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
 
+const MANAGERS = ['ADMIN', 'ESTILISTA_LIDER'];
+const DESK = ['ADMIN', 'ESTILISTA_LIDER', 'RECEPCION'];
+
 export const router = createBrowserRouter(
   [
     { path: '/login', element: <LoginPage /> },
@@ -35,9 +38,17 @@ export const router = createBrowserRouter(
           element: <AppShell />,
           children: [
             { path: '/', element: <DashboardPage /> },
-            { path: '/reservaciones', element: <ReservationsPage /> },
-            { path: '/servicios', element: <ServicesPage /> },
-            { path: '/paquetes', element: <PackagesPage /> },
+            {
+              element: <ProtectedRoute roles={DESK} />,
+              children: [{ path: '/reservaciones', element: <ReservationsPage /> }],
+            },
+            {
+              element: <ProtectedRoute roles={[...MANAGERS, 'ESTILISTA']} />,
+              children: [
+                { path: '/servicios', element: <ServicesPage /> },
+                { path: '/paquetes', element: <PackagesPage /> },
+              ],
+            },
             { path: '/seguimiento', element: <TrackingBoardPage /> },
             { path: '/seguimiento/:code', element: <TrackingDetailPage /> },
             { path: '/clientes', element: <ClientsPage /> },
