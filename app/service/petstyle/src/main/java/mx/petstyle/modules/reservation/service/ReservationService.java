@@ -67,10 +67,15 @@ public class ReservationService {
     public List<Reservation> listForDay(LocalDate date, ReservationStatus statusFilter) {
         LocalDateTime dayStart = date.atStartOfDay();
         LocalDateTime dayEnd = date.plusDays(1).atStartOfDay();
-        if (statusFilter != null) {
-            return repository.findByStatusForDay(statusFilter, dayStart, dayEnd);
-        }
-        return repository.findForDay(dayStart, dayEnd);
+        List<Reservation> items = statusFilter != null
+                ? repository.findByStatusForDay(statusFilter, dayStart, dayEnd)
+                : repository.findForDay(dayStart, dayEnd);
+        // findForDay ya hace fetch de addons; forzamos la inicializacion
+        // de stages aqui para que el DTO pueda calcular progreso y etapa
+        // actual (una segunda query por reservacion, aceptable para la
+        // agenda de un dia).
+        items.forEach(r -> r.getStages().size());
+        return items;
     }
 
     @Transactional(readOnly = true)
@@ -80,8 +85,10 @@ public class ReservationService {
 
     @Transactional(readOnly = true)
     public Reservation get(Long id) {
-        return repository.findByIdFetching(id)
+        Reservation res = repository.findByIdFetching(id)
                 .orElseThrow(() -> ApiException.notFound("Reservación no encontrada: " + id));
+        res.getStages().size();
+        return res;
     }
 
     @Transactional
