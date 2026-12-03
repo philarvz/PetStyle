@@ -247,6 +247,8 @@ export function ClientsPage() {
           columns={columns}
           loading={isLoading}
           autoHeight
+          rowHeight={76}
+          columnHeaderHeight={56}
           disableRowSelectionOnClick
           pageSizeOptions={[10, 25, 50]}
           initialState={{ pagination: { paginationModel: { pageSize: 10, page: 0 } } }}
@@ -268,7 +270,17 @@ export function ClientsPage() {
           }}
           sx={{
             border: `1px solid ${palette.sidebarBorder}`,
-            '& .MuiDataGrid-columnHeaders': { bgcolor: palette.surface },
+            '& .MuiDataGrid-columnHeaders': {
+              bgcolor: palette.surface,
+              borderBottom: `1px solid ${palette.sidebarBorder}`,
+            },
+            '& .MuiDataGrid-cell': {
+              display: 'flex',
+              alignItems: 'center',
+              borderBottom: `1px solid ${palette.sidebarBorder}`,
+              py: 1,
+            },
+            '& .MuiDataGrid-row:hover': { bgcolor: palette.sidebarBg },
             '& .MuiDataGrid-overlayWrapper': { minHeight: 280 },
           }}
         />
