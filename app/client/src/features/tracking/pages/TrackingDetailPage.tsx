@@ -38,6 +38,7 @@ import {
   notifyTutor,
   updateStageNotes,
 } from '../api';
+import { NotificationTimeline } from '@/features/notifications/components/NotificationTimeline';
 import type { Reservation, ReservationStage } from '@/features/reservations/types';
 
 const STAGE_STATUS_LABEL: Record<ReservationStage['status'], string> = {
@@ -104,6 +105,7 @@ export function TrackingDetailPage() {
     queryClient.invalidateQueries({ queryKey: ['tracking-board'] });
     queryClient.invalidateQueries({ queryKey: ['reservations'] });
     queryClient.invalidateQueries({ queryKey: ['reservations', 'pending-count'] });
+    if (r) queryClient.invalidateQueries({ queryKey: ['notifications', r.id] });
   };
 
   const checkInMutation = useMutation({
@@ -462,6 +464,10 @@ export function TrackingDetailPage() {
             </CardContent>
           </Card>
         </Stack>
+      </Box>
+
+      <Box sx={{ mt: 3 }}>
+        <NotificationTimeline reservationId={r.id} />
       </Box>
 
       <Snackbar
