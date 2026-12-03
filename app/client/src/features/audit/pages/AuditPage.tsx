@@ -207,7 +207,8 @@ export function AuditPage() {
               </Typography>
             </Box>
           ) : (
-            <Table size="small">
+            <Box sx={{ overflowX: 'auto' }}>
+            <Table size="small" sx={{ minWidth: 760 }}>
               <TableHead>
                 <TableRow>
                   <TableCell>Cuando</TableCell>
@@ -269,6 +270,7 @@ export function AuditPage() {
                 ))}
               </TableBody>
             </Table>
+            </Box>
           )}
         </CardContent>
       </Card>
