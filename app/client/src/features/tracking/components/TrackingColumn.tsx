@@ -10,12 +10,12 @@ type Props = {
   label: string;
   reservations: Reservation[];
   highlight?: boolean;
-  onOpen: (code: string) => void;
+  onOpen: (id: number) => void;
 };
 
 const COLUMN_ACCENT: Record<string, { dot: string; bg: string }> = {
   Recepcion: { dot: palette.pink, bg: palette.pinkContainer },
-  Bano: { dot: palette.tertiary, bg: palette.tertiaryContainer },
+  'Baño': { dot: palette.tertiary, bg: palette.tertiaryContainer },
   'Corte y Secado': { dot: palette.primary, bg: palette.primaryContainer },
   'Listo para entrega': { dot: palette.secondary, bg: palette.secondaryContainer },
 };
@@ -31,8 +31,8 @@ export function TrackingColumn({ columnKey, label, reservations, highlight, onOp
     <Box
       ref={setNodeRef}
       sx={{
-        flex: '1 1 0',
-        minWidth: 0,
+        flex: { xs: '0 0 85%', md: '1 1 0' },
+        minWidth: { xs: 0, md: 0 },
         maxHeight: '100%',
         display: 'flex',
         flexDirection: 'column',
@@ -41,6 +41,7 @@ export function TrackingColumn({ columnKey, label, reservations, highlight, onOp
         p: 2,
         border: `1px solid ${highlight ? accent.dot : 'transparent'}`,
         transition: 'background-color 160ms, border-color 160ms',
+        scrollSnapAlign: { xs: 'start', md: 'none' },
       }}
     >
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>

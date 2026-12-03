@@ -87,7 +87,12 @@ export function DashboardPage() {
           </Typography>
         </Box>
 
-        <Stack direction="row" spacing={1.5} alignItems="center">
+        <Stack
+          direction="row"
+          spacing={1.5}
+          alignItems="center"
+          sx={{ flexWrap: 'wrap', rowGap: 1 }}
+        >
           <Stack direction="row" spacing={0.5} alignItems="center">
             <IconButton size="small" onClick={() => setDate((d) => shiftIso(d, -1))}>
               <ChevronLeftRoundedIcon />
@@ -101,7 +106,7 @@ export function DashboardPage() {
                 setDate(v > today ? today : v);
               }}
               inputProps={{ max: today }}
-              sx={{ minWidth: 160 }}
+              sx={{ minWidth: 150 }}
             />
             <IconButton
               size="small"
@@ -112,7 +117,11 @@ export function DashboardPage() {
             </IconButton>
           </Stack>
           {perms.canManageCatalog ? (
-            <Button variant="outlined" onClick={() => navigate('/paquetes')}>
+            <Button
+              variant="outlined"
+              onClick={() => navigate('/paquetes')}
+              sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+            >
               Crear paquete
             </Button>
           ) : null}

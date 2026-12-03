@@ -95,12 +95,23 @@ public class StylistService {
                 auditService.record("EMPLOYEE_ACCOUNT_CREATED", "User", created.user().getId(),
                         "Cuenta de " + created.user().getEmail()
                                 + " (" + created.user().getRole() + ") para estilista " + s.getName());
-            } else if (s.getUser() != null && Boolean.TRUE.equals(r.account().resetPassword())) {
-                String newPass = passwordGenerator.generate();
-                userService.resetPasswordByAdmin(s.getUser().getId(), newPass);
-                tempPassword = newPass;
-                auditService.record("EMPLOYEE_PASSWORD_RESET", "User", s.getUser().getId(),
-                        "Contraseña restablecida para " + s.getUser().getEmail());
+            } else if (s.getUser() != null) {
+                if (r.account().email() != null
+                        && !r.account().email().isBlank()
+                        && !r.account().email().trim()
+                                .equalsIgnoreCase(s.getUser().getEmail())) {
+                    String previous = s.getUser().getEmail();
+                    userService.changeEmail(s.getUser().getId(), r.account().email());
+                    auditService.record("EMPLOYEE_EMAIL_CHANGED", "User",
+                            s.getUser().getId(),
+                            "Correo actualizado: " + previous + " → " + r.account().email());
+                }
+                if (Boolean.TRUE.equals(r.account().resetPassword())) {
+                    userService.resetAndNotifyByAdmin(s.getUser().getId());
+                    auditService.record("EMPLOYEE_PASSWORD_RESET", "User",
+                            s.getUser().getId(),
+                            "Contraseña restablecida para " + s.getUser().getEmail());
+                }
             }
         }
 
@@ -124,7 +135,13 @@ public class StylistService {
 
     private void applyFields(Stylist s, SaveStylistRequest r) {
         s.setName(r.name());
-        s.setPhotoUrl(r.photoUrl());
+        // photoUrl ya no se setea desde la UI — si en el futuro vuelve a
+        // editarse, hay que pasar a enviarlo explicitamente para no
+        // borrar lo existente en cada update (Jackson no distingue null
+        // de ausente).
+        if (r.photoUrl() != null && !r.photoUrl().isBlank()) {
+            s.setPhotoUrl(r.photoUrl());
+        }
         if (r.active() != null) {
             s.setActive(r.active());
         }

@@ -155,6 +155,31 @@ public class UserService {
         return userRepository.save(u);
     }
 
+    /**
+     * Cambia el correo de un usuario existente (lo invoca el admin al
+     * editar al miembro del equipo). Valida unicidad contra el resto de
+     * usuarios. No manda correo — el admin ya sabe cual puso.
+     */
+    @Transactional
+    public User changeEmail(Long userId, String newEmail) {
+        if (newEmail == null || newEmail.isBlank()) {
+            throw ApiException.badRequest("El correo no puede estar vacío.");
+        }
+        String normalized = newEmail.trim();
+        User u = userRepository.findById(userId)
+                .orElseThrow(() -> ApiException.notFound("Usuario no encontrado: " + userId));
+        if (normalized.equalsIgnoreCase(u.getEmail())) {
+            return u;
+        }
+        userRepository.findByEmailIgnoreCase(normalized).ifPresent(other -> {
+            if (!other.getId().equals(userId)) {
+                throw ApiException.badRequest("Ya existe una cuenta con el correo " + normalized);
+            }
+        });
+        u.setEmail(normalized);
+        return userRepository.save(u);
+    }
+
     @Transactional
     public User resetPasswordByAdmin(Long userId, String rawPassword) {
         validateNewPassword(rawPassword);
@@ -163,6 +188,29 @@ public class UserService {
         u.setPasswordHash(passwordEncoder.encode(rawPassword));
         u.setMustChangePassword(true);
         return userRepository.save(u);
+    }
+
+    /**
+     * Genera una contrasena, la aplica y notifica al usuario por correo.
+     * No devuelve la contrasena al llamante: el admin no debe verla.
+     */
+    @Transactional
+    public void resetAndNotifyByAdmin(Long userId) {
+        String rawPassword = passwordGenerator.generate();
+        User u = userRepository.findById(userId)
+                .orElseThrow(() -> ApiException.notFound("Usuario no encontrado: " + userId));
+        u.setPasswordHash(passwordEncoder.encode(rawPassword));
+        u.setMustChangePassword(true);
+        User saved = userRepository.save(u);
+        emailSender.send(new EmailMessage(
+                saved.getEmail(),
+                "Tu contraseña de PetStyle fue restablecida",
+                EmailTemplates.welcomeBody(
+                        saved.getName(),
+                        saved.getEmail(),
+                        rawPassword,
+                        ROLE_LABEL.getOrDefault(saved.getRole(), saved.getRole().name()))
+        ));
     }
 
     private User findResetCandidate(String email) {

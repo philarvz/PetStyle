@@ -2,8 +2,6 @@ package mx.petstyle.kernel.email;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,19 +13,16 @@ import java.time.Instant;
  * y ademas loguea el asunto/destinatario. Pensado para abrir los HTML
  * en el navegador sin SMTP configurado.
  *
- * En produccion se intercambia por un bean que use JavaMailSender o un
- * SDK como Resend/SES, sin tocar a los callers.
+ * La seleccion entre este y BrevoEmailSender la hace EmailConfig segun
+ * la propiedad petstyle.email.brevo.api-key.
  */
-@Component
 public class FileSystemEmailSender implements EmailSender {
 
     private static final Logger log = LoggerFactory.getLogger(FileSystemEmailSender.class);
 
     private final Path outbox;
 
-    public FileSystemEmailSender(
-            @Value("${petstyle.email.outbox:/tmp/petstyle-emails}") String outboxPath
-    ) {
+    public FileSystemEmailSender(String outboxPath) {
         this.outbox = Path.of(outboxPath);
     }
 

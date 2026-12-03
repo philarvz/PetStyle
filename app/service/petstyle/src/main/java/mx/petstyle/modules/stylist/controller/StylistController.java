@@ -45,9 +45,7 @@ public class StylistController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse> create(@Valid @RequestBody SaveStylistRequest body) {
         var result = service.create(body);
-        var payload = new StylistSavedResponse(
-                StylistDTO.from(result.stylist()),
-                result.temporaryPassword());
+        var payload = StylistSavedResponse.of(StylistDTO.from(result.stylist()));
         return ResponseEntity.status(201)
                 .body(ApiResponse.created("Estilista creado", payload));
     }
@@ -57,9 +55,7 @@ public class StylistController {
     public ResponseEntity<ApiResponse> update(@PathVariable Long id,
                                               @Valid @RequestBody SaveStylistRequest body) {
         var result = service.update(id, body);
-        var payload = new StylistSavedResponse(
-                StylistDTO.from(result.stylist()),
-                result.temporaryPassword());
+        var payload = StylistSavedResponse.of(StylistDTO.from(result.stylist()));
         return ResponseEntity.ok(ApiResponse.ok("Estilista actualizado", payload));
     }
 

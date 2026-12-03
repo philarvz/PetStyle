@@ -25,7 +25,7 @@ export const STAGE_STATUS_LABEL: Record<StageStatus, string> = {
  */
 export const BOARD_COLUMNS = [
   { key: 'Recepcion', label: 'Recepción' },
-  { key: 'Bano', label: 'Baño' },
+  { key: 'Baño', label: 'Baño' },
   { key: 'Corte y Secado', label: 'Corte y Secado' },
   { key: 'Listo para entrega', label: 'Listo para entrega' },
 ] as const;

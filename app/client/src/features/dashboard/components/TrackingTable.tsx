@@ -84,7 +84,8 @@ export function TrackingTable({ rows }: Props) {
             </Typography>
           </Box>
         ) : (
-          <Table size="small">
+          <Box sx={{ overflowX: 'auto' }}>
+          <Table size="small" sx={{ minWidth: 640 }}>
             <TableHead>
               <TableRow>
                 <TableCell>Reservación</TableCell>
@@ -165,6 +166,7 @@ export function TrackingTable({ rows }: Props) {
               })}
             </TableBody>
           </Table>
+          </Box>
         )}
       </CardContent>
     </Card>

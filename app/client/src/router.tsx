@@ -50,7 +50,7 @@ export const router = createBrowserRouter(
               ],
             },
             { path: '/seguimiento', element: <TrackingBoardPage /> },
-            { path: '/seguimiento/:code', element: <TrackingDetailPage /> },
+            { path: '/seguimiento/:slug', element: <TrackingDetailPage /> },
             { path: '/clientes', element: <ClientsPage /> },
             {
               element: <ProtectedRoute roles={['ADMIN']} />,

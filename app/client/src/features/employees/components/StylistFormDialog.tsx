@@ -33,7 +33,6 @@ const ROLES = [
 
 export function StylistFormDialog({ open, initial, onClose, onSubmit }: Props) {
   const [name, setName] = useState('');
-  const [photoUrl, setPhotoUrl] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'ESTILISTA' | 'ESTILISTA_LIDER' | 'RECEPCION'>('ESTILISTA');
   const [resetPassword, setResetPassword] = useState(false);
@@ -46,8 +45,7 @@ export function StylistFormDialog({ open, initial, onClose, onSubmit }: Props) {
   useEffect(() => {
     if (!open) return;
     setName(initial?.name ?? '');
-    setPhotoUrl(initial?.photoUrl ?? '');
-    setEmail('');
+    setEmail(initial?.userEmail ?? '');
     setRole('ESTILISTA');
     setResetPassword(false);
     setError(null);
@@ -58,11 +56,10 @@ export function StylistFormDialog({ open, initial, onClose, onSubmit }: Props) {
     e.preventDefault();
     const payload: SaveStylistPayload = {
       name: name.trim(),
-      photoUrl: photoUrl.trim() || null,
     };
 
     if (!editing) {
-      // Alta: correo obligatorio; password se genera en backend.
+      // Alta: correo obligatorio; password se genera en backend y se envia por correo.
       if (!email.trim()) {
         setError('El correo es obligatorio: ahí recibirá sus credenciales.');
         return;
@@ -70,8 +67,14 @@ export function StylistFormDialog({ open, initial, onClose, onSubmit }: Props) {
       payload.account = { email: email.trim(), role };
     } else if (editing && !hasAccount && email.trim()) {
       payload.account = { email: email.trim(), role };
-    } else if (editing && hasAccount && resetPassword) {
-      payload.account = { resetPassword: true };
+    } else if (editing && hasAccount) {
+      const trimmedEmail = email.trim();
+      const changed = trimmedEmail && trimmedEmail.toLowerCase() !== (initial!.userEmail ?? '').toLowerCase();
+      if (changed || resetPassword) {
+        payload.account = {};
+        if (changed) payload.account.email = trimmedEmail;
+        if (resetPassword) payload.account.resetPassword = true;
+      }
     }
 
     setError(null);
@@ -104,13 +107,6 @@ export function StylistFormDialog({ open, initial, onClose, onSubmit }: Props) {
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            <TextField
-              label="URL de foto (opcional)"
-              fullWidth
-              value={photoUrl}
-              onChange={(e) => setPhotoUrl(e.target.value)}
-              placeholder="https://..."
-            />
 
             <Box
               sx={{
@@ -138,10 +134,12 @@ export function StylistFormDialog({ open, initial, onClose, onSubmit }: Props) {
                 <Stack spacing={1.5}>
                   <TextField
                     label="Correo"
+                    type="email"
                     fullWidth
-                    value={initial!.userEmail ?? ''}
-                    disabled
                     size="small"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    helperText="Si lo cambias, el nuevo correo será el que use para iniciar sesión."
                   />
                   <FormControlLabel
                     control={

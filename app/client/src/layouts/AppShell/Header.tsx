@@ -2,14 +2,18 @@ import {
   AppBar,
   Avatar,
   Divider,
+  IconButton,
   ListItemIcon,
   Menu,
   MenuItem,
   Stack,
   Toolbar,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -42,10 +46,16 @@ function titleFor(pathname: string): string {
   return matched?.[1] ?? 'PetStyle';
 }
 
-export function Header() {
+type Props = {
+  onMenuClick?: () => void;
+};
+
+export function Header({ onMenuClick }: Props = {}) {
   const { pathname } = useLocation();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const theme = useTheme();
+  const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 
   const initials = (user?.name ?? 'Usuario')
@@ -57,15 +67,48 @@ export function Header() {
 
   return (
     <AppBar position="sticky" elevation={0}>
-      <Toolbar sx={{ gap: 2, minHeight: 72, backgroundColor: palette.white }}>
+      <Toolbar
+        sx={{
+          gap: { xs: 1, md: 2 },
+          minHeight: { xs: 60, md: 72 },
+          px: { xs: 1.5, md: 3 },
+          backgroundColor: palette.white,
+        }}
+      >
+        {!isDesktop ? (
+          <IconButton
+            onClick={onMenuClick}
+            aria-label="Abrir menú"
+            edge="start"
+            sx={{
+              bgcolor: palette.sidebarBg,
+              borderRadius: 2,
+              '&:hover': { bgcolor: palette.surfaceContainer },
+            }}
+          >
+            <MenuRoundedIcon />
+          </IconButton>
+        ) : null}
         <Stack sx={{ flex: 1, minWidth: 0 }}>
           <Typography
             variant="caption"
-            sx={{ color: palette.inkMuted, letterSpacing: 0.6, fontWeight: 700 }}
+            sx={{
+              color: palette.inkMuted,
+              letterSpacing: 0.6,
+              fontWeight: 700,
+              display: { xs: 'none', sm: 'block' },
+            }}
           >
             PETSTYLE
           </Typography>
-          <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.1 }} noWrap>
+          <Typography
+            sx={{
+              fontWeight: 700,
+              lineHeight: 1.1,
+              fontSize: { xs: 16, md: 20 },
+            }}
+            noWrap
+          >
             {titleFor(pathname)}
           </Typography>
         </Stack>

@@ -3,7 +3,6 @@ import type { Stylist, Station } from '@/features/reservations/types';
 
 export type SaveStylistPayload = {
   name: string;
-  photoUrl?: string | null;
   userId?: number | null;
   active?: boolean;
   account?: {
@@ -15,7 +14,6 @@ export type SaveStylistPayload = {
 
 export type StylistSavedResponse = {
   stylist: Stylist;
-  temporaryPassword: string | null;
 };
 
 export async function listStylists(onlyActive = false): Promise<Stylist[]> {
