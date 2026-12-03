@@ -1,0 +1,10 @@
+[mysqld]
+character-set-server=utf8mb4
+collation-server=utf8mb4_unicode_ci
+skip-name-resolve
+# Memoria reducida: la EC2 comparte RAM con Jenkins y los demas contenedores
+performance_schema=OFF
+innodb_buffer_pool_size=64M
+innodb_log_buffer_size=8M
+max_connections=60
+table_open_cache=400
