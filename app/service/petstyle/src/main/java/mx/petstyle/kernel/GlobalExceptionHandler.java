@@ -2,10 +2,12 @@ package mx.petstyle.kernel;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.stream.Collectors;
 
@@ -25,7 +27,7 @@ public class GlobalExceptionHandler {
                 .map(f -> f.getField() + ": " + f.getDefaultMessage())
                 .collect(Collectors.joining(", "));
         return ResponseEntity.badRequest().body(
-                new ApiResponse("Validacion fallida: " + msg, null, true, HttpStatus.BAD_REQUEST)
+                new ApiResponse("Validación fallida: " + msg, null, true, HttpStatus.BAD_REQUEST)
         );
     }
 
@@ -34,6 +36,24 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
                 new ApiResponse("No tienes permisos para esta operación.", null, true,
                         HttpStatus.FORBIDDEN)
+        );
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse> handleUnreadable(HttpMessageNotReadableException ex) {
+        String root = ex.getMostSpecificCause() == null ? ex.getMessage()
+                : ex.getMostSpecificCause().getMessage();
+        return ResponseEntity.badRequest().body(
+                new ApiResponse("Datos inválidos: " + root, null, true, HttpStatus.BAD_REQUEST)
+        );
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return ResponseEntity.badRequest().body(
+                new ApiResponse(
+                        "Parámetro inválido: '" + ex.getName() + "' no acepta el valor '" + ex.getValue() + "'.",
+                        null, true, HttpStatus.BAD_REQUEST)
         );
     }
 

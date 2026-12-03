@@ -25,6 +25,6 @@ public class StationService {
     @Transactional(readOnly = true)
     public Station get(Long id) {
         return repository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Estacion no encontrada: " + id));
+                .orElseThrow(() -> ApiException.notFound("Estación no encontrada: " + id));
     }
 }

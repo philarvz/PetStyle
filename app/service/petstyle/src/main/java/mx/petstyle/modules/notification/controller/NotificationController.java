@@ -26,6 +26,6 @@ public class NotificationController {
         var items = service.listByReservation(reservationId).stream()
                 .map(NotificationDTO::from)
                 .toList();
-        return ResponseEntity.ok(ApiResponse.ok("Avisos de la reservacion", items));
+        return ResponseEntity.ok(ApiResponse.ok("Avisos de la reservación", items));
     }
 }
