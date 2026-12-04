@@ -41,7 +41,7 @@ export const router = createBrowserRouter(
           children: [
             { path: '/inicio', element: <DashboardPage /> },
             {
-              element: <ProtectedRoute roles={DESK} />,
+              element: <ProtectedRoute roles={[...DESK, 'ESTILISTA']} />,
               children: [{ path: '/reservaciones', element: <ReservationsPage /> }],
             },
             {

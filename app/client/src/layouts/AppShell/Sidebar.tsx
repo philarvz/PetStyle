@@ -53,7 +53,7 @@ const items: Item[] = [
     label: 'Reservaciones',
     icon: <EventRoundedIcon />,
     badgeKey: 'reservations-pending',
-    roles: DESK,
+    roles: [...DESK, ...FLOOR],
     section: 'main',
   },
   {
