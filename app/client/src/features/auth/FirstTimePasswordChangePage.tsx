@@ -58,7 +58,7 @@ export function FirstTimePasswordChangePage() {
     try {
       await changePassword(current, nextPw);
       auth.markPasswordChanged();
-      navigate('/', { replace: true });
+      navigate('/inicio', { replace: true });
     } catch (err) {
       const axiosErr = err as AxiosError<{ message?: string }>;
       setError(axiosErr.response?.data?.message ?? 'No pudimos cambiar la contraseña.');
