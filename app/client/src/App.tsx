@@ -6,6 +6,7 @@ import { queryClient } from '@/api/queryClient';
 import { AuthProvider } from '@/auth/AuthContext';
 import { SessionExpiredGuard } from '@/auth/SessionExpiredGuard';
 import { router } from '@/router';
+import { PwaUpdatePrompt } from '@/pwa/PwaUpdatePrompt';
 
 export function App() {
   return (
@@ -15,6 +16,7 @@ export function App() {
         <AuthProvider>
           <RouterProvider router={router} />
           <SessionExpiredGuard />
+          <PwaUpdatePrompt />
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

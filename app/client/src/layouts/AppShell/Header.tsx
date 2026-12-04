@@ -19,6 +19,7 @@ import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { palette } from '@/theme';
+import { InstallAppButton } from '@/pwa/InstallAppButton';
 
 const ROLE_LABEL: Record<string, string> = {
   ADMIN: 'Administrador',
@@ -112,6 +113,8 @@ export function Header({ onMenuClick }: Props = {}) {
             {titleFor(pathname)}
           </Typography>
         </Stack>
+
+        <InstallAppButton variant="panel" />
 
         <Stack
           direction="row"

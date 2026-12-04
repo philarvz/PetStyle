@@ -1,0 +1,51 @@
+{
+  "name": "PetStyle · Estética y spa",
+  "short_name": "PetStyle",
+  "description": "Panel y reservaciones para la estética y spa de mascotas.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F9F7FF",
+  "theme_color": "#FF6B6B",
+  "lang": "es-MX",
+  "categories": ["business", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Reservaciones",
+      "short_name": "Agenda",
+      "url": "/reservaciones"
+    },
+    {
+      "name": "Seguimiento",
+      "short_name": "Kanban",
+      "url": "/seguimiento"
+    }
+  ]
+}
