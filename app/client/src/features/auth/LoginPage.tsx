@@ -47,7 +47,7 @@ export function LoginPage() {
         role: user.role,
         mustChangePassword: user.mustChangePassword,
       });
-      navigate(user.mustChangePassword ? '/cambiar-contrasena' : '/', { replace: true });
+      navigate(user.mustChangePassword ? '/cambiar-contrasena' : '/inicio', { replace: true });
     } catch (err) {
       const axiosErr = err as AxiosError<{ message?: string }>;
       setError(axiosErr.response?.data?.message ?? 'No fue posible iniciar sesión.');

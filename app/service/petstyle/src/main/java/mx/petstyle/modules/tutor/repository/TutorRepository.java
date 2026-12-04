@@ -18,10 +18,15 @@ public interface TutorRepository extends JpaRepository<Tutor, Long> {
             SELECT DISTINCT t FROM Tutor t
             LEFT JOIN FETCH t.pets
             LEFT JOIN FETCH t.habitualPackage
-            WHERE LOWER(t.name) LIKE LOWER(CONCAT('%', :search, '%'))
-               OR LOWER(COALESCE(t.email, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+            WHERE t.guest = false
+              AND (LOWER(t.name) LIKE LOWER(CONCAT('%', :search, '%'))
+                   OR LOWER(COALESCE(t.email, '')) LIKE LOWER(CONCAT('%', :search, '%')))
             """)
     Page<Tutor> search(String search, Pageable pageable);
+
+    Optional<Tutor> findFirstByPhone(String phone);
+
+    Optional<Tutor> findFirstByEmailIgnoreCase(String email);
 
     @Query("""
             SELECT t FROM Tutor t

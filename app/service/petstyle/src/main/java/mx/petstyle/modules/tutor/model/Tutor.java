@@ -51,6 +51,15 @@ public class Tutor {
     private MembershipType membership = MembershipType.NONE;
 
     /**
+     * Indica que el tutor se creo por una reservacion publica donde el
+     * cliente eligio NO guardarse en el directorio (checkbox apagado).
+     * El tutor sigue existiendo para que la reserva no quede huerfana,
+     * pero se filtra del listado de Clientes.
+     */
+    @Column(name = "is_guest", nullable = false)
+    private boolean guest = false;
+
+    /**
      * Paquete habitual del tutor (RF-CLI-02 columna "Plan habitual").
      * Nullable: no todos los clientes tienen uno asignado.
      */
@@ -89,6 +98,9 @@ public class Tutor {
 
     public List<Pet> getPets() { return pets; }
     public void setPets(List<Pet> pets) { this.pets = pets; }
+
+    public boolean isGuest() { return guest; }
+    public void setGuest(boolean guest) { this.guest = guest; }
 
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
