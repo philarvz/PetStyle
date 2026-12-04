@@ -15,6 +15,7 @@ import { TrackingDetailPage } from '@/features/tracking/pages/TrackingDetailPage
 import { ClientsPage } from '@/features/clients/pages/ClientsPage';
 import { AuditPage } from '@/features/audit/pages/AuditPage';
 import { EmployeesPage } from '@/features/employees/pages/EmployeesPage';
+import { LandingPage } from '@/features/landing/pages/LandingPage';
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
 
@@ -23,6 +24,7 @@ const DESK = ['ADMIN', 'ESTILISTA_LIDER', 'RECEPCION'];
 
 export const router = createBrowserRouter(
   [
+    { path: '/', element: <LandingPage /> },
     { path: '/login', element: <LoginPage /> },
     { path: '/olvide-contrasena', element: <ForgotPasswordPage /> },
     { path: '/verificar-codigo', element: <VerifyCodePage /> },
@@ -37,9 +39,9 @@ export const router = createBrowserRouter(
         {
           element: <AppShell />,
           children: [
-            { path: '/', element: <DashboardPage /> },
+            { path: '/inicio', element: <DashboardPage /> },
             {
-              element: <ProtectedRoute roles={DESK} />,
+              element: <ProtectedRoute roles={[...DESK, 'ESTILISTA']} />,
               children: [{ path: '/reservaciones', element: <ReservationsPage /> }],
             },
             {
@@ -59,7 +61,7 @@ export const router = createBrowserRouter(
                 { path: '/auditoria', element: <AuditPage /> },
               ],
             },
-            { path: '*', element: <Navigate to="/" replace /> },
+            { path: '*', element: <Navigate to="/inicio" replace /> },
           ],
         },
       ],

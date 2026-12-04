@@ -22,7 +22,7 @@ export function ProtectedRoute({ roles, allowDuringPasswordChange = false }: Pro
   }
 
   if (roles && roles.length > 0 && user && !roles.includes(user.role)) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/inicio" replace />;
   }
 
   return <Outlet />;
