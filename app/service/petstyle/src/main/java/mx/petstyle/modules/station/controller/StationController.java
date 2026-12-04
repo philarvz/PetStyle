@@ -1,6 +1,7 @@
 package mx.petstyle.modules.station.controller;
 
 import mx.petstyle.kernel.ApiResponse;
+import mx.petstyle.kernel.CurrentUser;
 import mx.petstyle.modules.station.dto.StationDTO;
 import mx.petstyle.modules.station.service.StationService;
 import org.springframework.http.ResponseEntity;
@@ -17,16 +18,27 @@ import org.springframework.web.bind.annotation.RestController;
 public class StationController {
 
     private final StationService service;
+    private final CurrentUser currentUser;
 
-    public StationController(StationService service) {
+    public StationController(StationService service, CurrentUser currentUser) {
         this.service = service;
+        this.currentUser = currentUser;
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse> list(
             @RequestParam(defaultValue = "true") boolean onlyActive
     ) {
-        var items = service.list(onlyActive).stream().map(StationDTO::from).toList();
+        // Los estilistas solo ven su(s) estacion(es), nunca las de otros
+        // titulares: la agenda del dia revelaba el nombre de Pilar al
+        // loguearte como Diego. El admin, lider y recepcion ven todo.
+        Long stylistScope = currentUser.stylistIdForScopedView();
+        var items = service.list(onlyActive).stream()
+                .filter(st -> stylistScope == null
+                        || (st.getDefaultStylist() != null
+                            && stylistScope.equals(st.getDefaultStylist().getId())))
+                .map(StationDTO::from)
+                .toList();
         return ResponseEntity.ok(ApiResponse.ok("Estaciones", items));
     }
 
