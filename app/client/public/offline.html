@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#FF6B6B" />
+    <title>Sin conexión · PetStyle</title>
+    <style>
+      *,*::before,*::after { box-sizing: border-box; }
+      html,body { margin: 0; padding: 0; height: 100%; font-family: 'Instrument Sans', system-ui, -apple-system, Segoe UI, sans-serif; background: #F9F7FF; color: #343047; }
+      .wrap { min-height: 100%; display: grid; place-items: center; padding: 24px; }
+      .card {
+        max-width: 420px; width: 100%; background: #fff; border: 1px solid #EDE0DB;
+        border-radius: 24px; padding: 32px; text-align: center;
+        box-shadow: 0 20px 40px rgba(52, 48, 71, 0.06);
+      }
+      .badge {
+        width: 72px; height: 72px; margin: 0 auto 16px; border-radius: 50%;
+        background: linear-gradient(135deg, #FFEDEB, #FFEFF5); display: grid; place-items: center;
+        color: #FF6B6B; font-family: Georgia, serif; font-size: 40px; font-weight: 700;
+      }
+      h1 { font-family: 'Alata', Georgia, serif; font-weight: 400; margin: 0 0 8px; font-size: 28px; }
+      p { margin: 0 0 24px; color: #6E6876; line-height: 1.5; }
+      button {
+        background: #FF6B6B; color: white; border: 0; border-radius: 999px;
+        padding: 12px 24px; font-size: 15px; font-weight: 700; cursor: pointer;
+      }
+      button:active { transform: translateY(1px); }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <div class="badge">✂</div>
+        <h1>Sin conexión</h1>
+        <p>No pudimos cargar PetStyle. Revisa tu conexión y vuelve a intentarlo.</p>
+        <button onclick="window.location.reload()">Reintentar</button>
+      </div>
+    </div>
+  </body>
+</html>

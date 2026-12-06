@@ -3,6 +3,7 @@ import ContentCutRoundedIcon from '@mui/icons-material/ContentCutRounded';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { Link as RouterLink } from 'react-router-dom';
 import { palette } from '@/theme';
+import { InstallAppButton } from '@/pwa/InstallAppButton';
 
 type Props = {
   onCtaClick: () => void;
@@ -54,6 +55,7 @@ export function LandingHeader({ onCtaClick }: Props) {
         >
           Agendar
         </Button>
+        <InstallAppButton variant="landing" />
         <Button
           size="small"
           component={RouterLink}
