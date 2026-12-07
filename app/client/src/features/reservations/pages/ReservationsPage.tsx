@@ -119,10 +119,20 @@ export function ReservationsPage() {
   });
 
   const reservations = reservationsQuery.data ?? [];
-  const stations = useMemo(
+  const allStations = useMemo(
     () => (stationsQuery.data ?? []).slice().sort((a, b) => a.position - b.position),
     [stationsQuery.data],
   );
+  // Para un estilista, el backend ya oculta al titular de estaciones
+  // ajenas (defaultStylist=null). Filtramos las columnas a mostrar: las
+  // mias por titularidad + aquellas donde tengo al menos una cita ese
+  // dia. Asi no pinta un wall de estaciones vacias ajenas, pero si ve
+  // sus citas puntuales cuando se las asignaron en otra estacion.
+  const stations = useMemo(() => {
+    if (!perms.isFloorStaff) return allStations;
+    const myStationIds = new Set(reservations.map((r) => r.stationId));
+    return allStations.filter((s) => s.defaultStylist != null || myStationIds.has(s.id));
+  }, [allStations, perms.isFloorStaff, reservations]);
   const stylists = stylistsQuery.data ?? [];
 
   const pendingCount = reservations.filter((r) => r.status === 'PENDIENTE').length;
