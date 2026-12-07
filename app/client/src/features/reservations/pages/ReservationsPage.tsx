@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { palette } from '@/theme';
 import { REALTIME_POLL_INTERVAL_MS } from '@/api/queryClient';
+import { useAuth } from '@/auth/AuthContext';
 import { usePermissions } from '@/auth/permissions';
 import {
   confirmReservations,
@@ -63,6 +64,7 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('es-MX', {
 export function ReservationsPage() {
   const queryClient = useQueryClient();
   const perms = usePermissions();
+  const { user } = useAuth();
   const [tab, setTab] = useState<'today' | 'history'>('today');
   const [date, setDate] = useState<string>(todayIso());
 
@@ -119,11 +121,32 @@ export function ReservationsPage() {
   });
 
   const reservations = reservationsQuery.data ?? [];
-  const stations = useMemo(
+  const allStations = useMemo(
     () => (stationsQuery.data ?? []).slice().sort((a, b) => a.position - b.position),
     [stationsQuery.data],
   );
+  // Para un estilista, el backend ya oculta al titular de estaciones
+  // ajenas (defaultStylist=null). Filtramos las columnas a mostrar: las
+  // mias por titularidad + aquellas donde tengo al menos una cita ese
+  // dia. Asi no pinta un wall de estaciones vacias ajenas, pero si ve
+  // sus citas puntuales cuando se las asignaron en otra estacion.
+  const stations = useMemo(() => {
+    if (!perms.isFloorStaff) return allStations;
+    const myStationIds = new Set(reservations.map((r) => r.stationId));
+    return allStations.filter((s) => s.defaultStylist != null || myStationIds.has(s.id));
+  }, [allStations, perms.isFloorStaff, reservations]);
   const stylists = stylistsQuery.data ?? [];
+
+  // Un ESTILISTA_LIDER sin estacion asignada queda en modo observador:
+  // no puede confirmar citas ajenas ni crear nuevas desde /reservaciones
+  // porque no hay un perimetro operativo claro. ADMIN sigue con control
+  // total (puede confirmar/crear en cualquier estacion) y el lider con
+  // al menos una estacion titular mantiene sus acciones.
+  const isLeaderOnStandby =
+    user?.role === 'ESTILISTA_LIDER' &&
+    !allStations.some((s) => s.defaultStylist?.userEmail === user?.email);
+  const canConfirm = perms.canViewRevenueData && !isLeaderOnStandby;
+  const canCreate = perms.canManageReservations && !isLeaderOnStandby;
 
   const pendingCount = reservations.filter((r) => r.status === 'PENDIENTE').length;
 
@@ -185,7 +208,7 @@ export function ReservationsPage() {
               fontWeight: 700,
             }}
           />
-          {perms.canViewRevenueData ? (
+          {canConfirm ? (
             <Button
               variant="outlined"
               color="primary"
@@ -196,7 +219,7 @@ export function ReservationsPage() {
               Confirmar citas
             </Button>
           ) : null}
-          {perms.canManageReservations ? (
+          {canCreate ? (
             <Button
               variant="contained"
               color="primary"

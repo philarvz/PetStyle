@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { SESSION_EXPIRED_EVENT } from '@/api/client';
 import { isTokenExpired, readTokenExpiration } from './jwt';
 
@@ -33,6 +34,7 @@ const TOKEN_KEY = 'petstyle.token';
 const USER_KEY = 'petstyle.user';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
   const [user, setUser] = useState<AuthUser | null>(() => {
     const raw = localStorage.getItem(USER_KEY);
@@ -88,7 +90,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     setToken(null);
     setUser(null);
-  }, []);
+    // Purga el cache de TanStack Query: cada rol ve un subset distinto
+    // de estaciones/reservaciones y sin esto, al cambiar de cuenta en el
+    // mismo navegador se veian datos de la sesion anterior (un lider
+    // viendo las tarjetas acotadas del estilista previo, por ejemplo).
+    queryClient.clear();
+  }, [queryClient]);
 
   const acknowledgeSessionExpired = useCallback(() => {
     setSessionExpired(false);
