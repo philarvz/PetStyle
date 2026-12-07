@@ -29,15 +29,20 @@ public class StationController {
     public ResponseEntity<ApiResponse> list(
             @RequestParam(defaultValue = "true") boolean onlyActive
     ) {
-        // Los estilistas solo ven su(s) estacion(es), nunca las de otros
-        // titulares: la agenda del dia revelaba el nombre de Pilar al
-        // loguearte como Diego. El admin, lider y recepcion ven todo.
+        // Para proteger la identidad del equipo, un estilista nunca ve
+        // el nombre del titular de estaciones ajenas (antes esto se
+        // resolvia filtrando la estacion entera, pero eso rompia a los
+        // estilistas sin estacion fija: no tenian donde pintar sus
+        // citas puntuales). Hoy devolvemos todas las estaciones activas
+        // y solo ocultamos defaultStylist en las que no son suyas.
         Long stylistScope = currentUser.stylistIdForScopedView();
         var items = service.list(onlyActive).stream()
-                .filter(st -> stylistScope == null
-                        || (st.getDefaultStylist() != null
-                            && stylistScope.equals(st.getDefaultStylist().getId())))
-                .map(StationDTO::from)
+                .map(st -> {
+                    if (stylistScope == null) return StationDTO.from(st);
+                    boolean isMine = st.getDefaultStylist() != null
+                            && stylistScope.equals(st.getDefaultStylist().getId());
+                    return isMine ? StationDTO.from(st) : StationDTO.fromHidingStylist(st);
+                })
                 .toList();
         return ResponseEntity.ok(ApiResponse.ok("Estaciones", items));
     }

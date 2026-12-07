@@ -28,7 +28,9 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { palette } from '@/theme';
 import { REALTIME_POLL_INTERVAL_MS } from '@/api/queryClient';
+import { useAuth } from '@/auth/AuthContext';
 import { usePermissions } from '@/auth/permissions';
+import { listStations } from '@/features/reservations/api';
 import {
   advanceReservation,
   checkInReservation,
@@ -65,6 +67,7 @@ function columnOf(r: Reservation): BoardColumnKey {
 export function TrackingBoardPage() {
   const navigate = useNavigate();
   const perms = usePermissions();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [date, setDate] = useState(todayIso());
   const [toast, setToast] = useState<{ msg: string; severity: 'success' | 'error' | 'info' } | null>(
@@ -76,6 +79,17 @@ export function TrackingBoardPage() {
     queryFn: () => getBoard(date),
     refetchInterval: REALTIME_POLL_INTERVAL_MS,
   });
+
+  // Lider sin estacion asignada: modo observador (igual que en
+  // /reservaciones). No deberia estar avisando tutores o registrando
+  // ingresos de citas que no son de su perimetro operativo.
+  const stationsQuery = useQuery({
+    queryKey: ['stations'],
+    queryFn: () => listStations(true),
+  });
+  const isLeaderOnStandby =
+    user?.role === 'ESTILISTA_LIDER' &&
+    !(stationsQuery.data ?? []).some((s) => s.defaultStylist?.userEmail === user?.email);
 
   const checkInMutation = useMutation({
     mutationFn: (id: number) => checkInReservation(id),
@@ -235,16 +249,18 @@ export function TrackingBoardPage() {
               fontWeight: 700,
             }}
           />
-          <Button
-            variant="outlined"
-            color="primary"
-            startIcon={<CheckCircleOutlineRoundedIcon />}
-            onClick={() => notifyReadyMutation.mutate()}
-            disabled={readyUnnotified === 0 || notifyReadyMutation.isPending}
-          >
-            Avisar entregas
-          </Button>
-          {perms.canManageReservations ? (
+          {perms.canManageReservations && !isLeaderOnStandby ? (
+            <Button
+              variant="outlined"
+              color="primary"
+              startIcon={<CheckCircleOutlineRoundedIcon />}
+              onClick={() => notifyReadyMutation.mutate()}
+              disabled={readyUnnotified === 0 || notifyReadyMutation.isPending}
+            >
+              Avisar entregas
+            </Button>
+          ) : null}
+          {perms.canManageReservations && !isLeaderOnStandby ? (
             <Button
               variant="contained"
               color="primary"

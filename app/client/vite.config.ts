@@ -30,6 +30,19 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    // preview sirve `dist/` (build de produccion) con el mismo proxy a la
+    // API que usamos en dev. Util para probar la PWA — el SW solo se
+    // registra fuera de vite dev.
+    preview: {
+      port: 4173,
+      host: true,
+      proxy: {
+        '/api': {
+          target: proxyTarget,
+          changeOrigin: true,
+        },
+      },
+    },
     build: {
       outDir: 'dist',
       sourcemap: false,
