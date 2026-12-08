@@ -4,16 +4,21 @@
 //    y, si todo falla, a /offline.html precacheada en install.
 //  - /api/** nunca se guarda en cache: datos frescos, y evitamos leaks
 //    entre sesiones distintas en el mismo navegador.
+//  - POST /api/public/reservations se encola en IndexedDB cuando no hay
+//    red; cuando vuelve la conexion (Background Sync en Chrome, foreground
+//    en Safari) se reenvia a la BD real.
 //
 // Deliberadamente sin Workbox para no agregar dependencias de build.
 
-const VERSION = 'petstyle-v1';
+const VERSION = 'petstyle-v2';
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 
 // Lo minimo para que la app abra offline y pueda mostrar la pantalla
 // 'Sin conexion' aunque el usuario nunca haya visitado /offline.html.
 const PRECACHE_URLS = [
+  '/',
+  '/index.html',
   '/offline.html',
   '/manifest.webmanifest',
   '/favicon.svg',
@@ -24,44 +29,247 @@ const PRECACHE_URLS = [
   '/icons/apple-touch-icon.png',
 ];
 
+// -------------------- IndexedDB (cola offline) --------------------
+//
+// Guardamos payloads de reservacion publica y de cualquier otro POST
+// que marquemos como 'encolable' hasta que vuelva la red.
+
+const DB_NAME = 'petstyle-offline';
+const DB_VERSION = 1;
+const STORE = 'pending-requests';
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) {
+        db.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function enqueueRequest(entry) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const req = store.add(entry);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => db.close();
+  });
+}
+
+async function listQueued() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readonly');
+    const store = tx.objectStore(STORE);
+    const req = store.getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => db.close();
+  });
+}
+
+async function removeQueued(id) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const req = store.delete(id);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => db.close();
+  });
+}
+
+async function updateAttempts(id, lastError) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const getReq = store.get(id);
+    getReq.onsuccess = () => {
+      const row = getReq.result;
+      if (!row) {
+        resolve();
+        return;
+      }
+      row.attempts = (row.attempts || 0) + 1;
+      row.lastError = lastError ? String(lastError).slice(0, 500) : null;
+      row.lastTriedAt = Date.now();
+      store.put(row);
+    };
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// Rutas que vamos a encolar cuando el POST falle por red caida. Lo
+// restringimos a reservacion publica para no retentar endpoints que
+// requieren un Authorization con JWT valido (riesgo de replay con
+// token caducado).
+const QUEUEABLE_PATHS = ['/api/public/reservations'];
+
+function isQueueableRequest(url, method) {
+  if (method !== 'POST') return false;
+  return QUEUEABLE_PATHS.some((p) => url.pathname === p || url.pathname.endsWith(p));
+}
+
+async function cloneRequestForQueue(req) {
+  const body = await req.clone().text();
+  const headers = {};
+  req.headers.forEach((v, k) => {
+    // Nunca guardamos Authorization por seguridad (y no hace falta para publico).
+    if (k.toLowerCase() === 'authorization') return;
+    headers[k] = v;
+  });
+  return {
+    url: req.url,
+    method: req.method,
+    headers,
+    body,
+    createdAt: Date.now(),
+    attempts: 0,
+  };
+}
+
+async function notifyClients(message) {
+  const clients = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
+  clients.forEach((c) => c.postMessage(message));
+}
+
+async function flushQueue() {
+  const entries = await listQueued();
+  if (!entries.length) return { flushed: 0, failed: 0 };
+  let flushed = 0;
+  let failed = 0;
+  for (const entry of entries) {
+    try {
+      const res = await fetch(entry.url, {
+        method: entry.method,
+        headers: entry.headers,
+        body: entry.body,
+      });
+      if (res.ok) {
+        await removeQueued(entry.id);
+        flushed++;
+        await notifyClients({
+          type: 'petstyle:queued-reservation-synced',
+          id: entry.id,
+          createdAt: entry.createdAt,
+        });
+      } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+        // La BD rechazo el payload (validacion, conflicto, etc). Reintentar
+        // no cambiara el resultado; lo descartamos para no bloquear la cola.
+        await removeQueued(entry.id);
+        failed++;
+        await notifyClients({
+          type: 'petstyle:queued-reservation-rejected',
+          id: entry.id,
+          status: res.status,
+        });
+      } else {
+        await updateAttempts(entry.id, `HTTP ${res.status}`);
+        failed++;
+      }
+    } catch (err) {
+      await updateAttempts(entry.id, err && err.message ? err.message : 'network error');
+      failed++;
+    }
+  }
+  return { flushed, failed };
+}
+
+// -------------------- Lifecycle --------------------
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(PRECACHE).then((cache) => cache.addAll(PRECACHE_URLS)).then(() => self.skipWaiting()),
+    caches
+      .open(PRECACHE)
+      .then((cache) =>
+        Promise.all(
+          PRECACHE_URLS.map((url) =>
+            // addAll es todo-o-nada; usamos put individual para no fallar
+            // la instalacion si una URL (p. ej. /) regresa 404 durante un
+            // deploy en curso.
+            fetch(url, { cache: 'reload' })
+              .then((res) => (res.ok ? cache.put(url, res) : null))
+              .catch(() => null),
+          ),
+        ),
+      )
+      .then(() => self.skipWaiting()),
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k !== PRECACHE && k !== RUNTIME)
-          .map((k) => caches.delete(k)),
-      ),
-    ).then(() => self.clients.claim()),
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k !== PRECACHE && k !== RUNTIME).map((k) => caches.delete(k)),
+        ),
+      )
+      .then(() => self.clients.claim()),
   );
 });
 
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data && event.data.type === 'petstyle:flush-queue') {
+    event.waitUntil(
+      flushQueue().then((result) => {
+        if (event.source) {
+          event.source.postMessage({ type: 'petstyle:flush-queue-result', ...result });
+        }
+      }),
+    );
+  }
 });
+
+// Background Sync: Chrome/Edge/Opera. Safari aun no lo soporta, por eso
+// tambien drenamos la cola desde el cliente al detectar `online`.
+self.addEventListener('sync', (event) => {
+  if (event.tag === 'petstyle-reservations-sync') {
+    event.waitUntil(flushQueue());
+  }
+});
+
+// -------------------- Fetch --------------------
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
-
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
 
-  // Nunca cachear llamadas al backend. Datos siempre frescos.
-  if (url.pathname.startsWith('/api/')) return;
+  // Las llamadas al backend (POST/PUT/DELETE) las manejamos aparte para
+  // encolar la reservacion publica si cae la red.
+  if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) {
+    if (isQueueableRequest(url, req.method)) {
+      event.respondWith(handleQueueableRequest(req));
+    }
+    // Para el resto de /api/** dejamos pasar sin cachear.
+    return;
+  }
+
+  if (req.method !== 'GET') return;
+  if (url.origin !== self.location.origin) return;
 
   // Config dinamico generado por nginx: siempre fresco.
   if (url.pathname === '/env.js') return;
 
-  // Navegacion (HTML): network-first con fallback a /offline.html.
+  // Navegacion (HTML): network-first con fallback a cache y al shell.
   if (req.mode === 'navigate') {
-    event.respondWith(networkFirst(req));
+    event.respondWith(navigationHandler(req));
     return;
   }
 
@@ -69,15 +277,25 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(cacheFirst(req));
 });
 
-async function networkFirst(req) {
+async function navigationHandler(req) {
   try {
     const fresh = await fetch(req);
-    const cache = await caches.open(RUNTIME);
-    cache.put(req, fresh.clone());
+    // Si el server del SPA cae en 404/5xx para una ruta SPA (p. ej. /login
+    // detras de un reverse proxy mal configurado), caemos al index.html
+    // cacheado: la SPA se encarga del routing client-side.
+    if (!fresh.ok && fresh.status >= 400) {
+      const shell = await caches.match('/index.html') || await caches.match('/');
+      if (shell) return shell;
+    } else {
+      const cache = await caches.open(RUNTIME);
+      cache.put(req, fresh.clone());
+    }
     return fresh;
   } catch {
     const cached = await caches.match(req);
     if (cached) return cached;
+    const shell = await caches.match('/index.html') || await caches.match('/');
+    if (shell) return shell;
     const offline = await caches.match('/offline.html');
     return offline ?? new Response('Sin conexion', { status: 503 });
   }
@@ -95,5 +313,47 @@ async function cacheFirst(req) {
     return fresh;
   } catch {
     return cached ?? new Response('', { status: 504 });
+  }
+}
+
+async function handleQueueableRequest(req) {
+  try {
+    const res = await fetch(req.clone());
+    return res;
+  } catch {
+    // Sin red. Clonamos el request y lo guardamos para reintentar luego.
+    try {
+      const entry = await cloneRequestForQueue(req);
+      await enqueueRequest(entry);
+      if ('sync' in self.registration) {
+        try {
+          await self.registration.sync.register('petstyle-reservations-sync');
+        } catch {
+          /* el navegador rechazo la suscripcion; drenaremos en foreground */
+        }
+      }
+      await notifyClients({ type: 'petstyle:queued-reservation', createdAt: entry.createdAt });
+      // Respondemos con un 202 Accepted y un payload que el cliente
+      // interpreta como 'reserva pendiente de envio'.
+      return new Response(
+        JSON.stringify({
+          data: {
+            status: 'queued',
+            message:
+              'Guardamos tu reservacion sin conexion. Se enviara en automatico cuando vuelva la red.',
+            queuedAt: entry.createdAt,
+          },
+        }),
+        {
+          status: 202,
+          headers: { 'Content-Type': 'application/json', 'X-Petstyle-Queued': '1' },
+        },
+      );
+    } catch (err) {
+      return new Response(
+        JSON.stringify({ error: 'offline-queue-failed', detail: String(err) }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
   }
 }
