@@ -30,7 +30,38 @@ export type QueueEntry = {
   attempts?: number;
   lastError?: string | null;
   lastTriedAt?: number;
+  /**
+   * UUID generado por el cliente al encolar. Se envia como
+   * `X-Idempotency-Key` en el POST; si el backend lo reconoce (porque ya
+   * vio ese key antes), responde idempotentemente en vez de crear un
+   * duplicado. Nos protege del escenario donde el SW y el cliente
+   * drenen la misma entry simultaneamente.
+   */
+  idempotencyKey?: string;
+  /**
+   * Timestamp (ms) hasta el que la entry esta "lockeada" por un drainer.
+   * Mientras `drainingUntil > Date.now()`, otros drainers la saltan. El
+   * TTL lo fijamos en 30s: si el drainer actual murio sin limpiar, la
+   * entry se recupera despues de ese tiempo.
+   */
+  drainingUntil?: number | null;
 };
+
+function randomUuid(): string {
+  // Usa crypto.randomUUID si existe (todos los navegadores actuales); si
+  // no, cae a un fallback basado en Math.random. No es cripto-seguro pero
+  // suficiente para idempotencia.
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+  } catch {
+    /* no crypto */
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+const DRAIN_LOCK_TTL_MS = 30_000;
 
 /**
  * Agrega una entrada a la cola desde el cliente (fuera del SW). Lo
@@ -48,29 +79,100 @@ export async function enqueueFromClient(
   url: string,
   body: unknown,
   headers: Record<string, string> = { 'Content-Type': 'application/json' },
-): Promise<{ id: number; createdAt: number }> {
+): Promise<{ id: number; createdAt: number; idempotencyKey: string }> {
   if (typeof indexedDB === 'undefined') {
     throw new Error('IndexedDB no disponible');
   }
   const db = await openDb();
+  const idempotencyKey = randomUuid();
+  // Inyectamos el idempotency key como header para que el drainer siempre
+  // lo mande al backend aunque lea solo `headers`. Si el backend lo
+  // ignora, no hay efecto (solo un header extra).
+  const fullHeaders = { ...headers, 'X-Idempotency-Key': idempotencyKey };
   const entry = {
     url,
     method: 'POST',
-    headers,
+    headers: fullHeaders,
     body: typeof body === 'string' ? body : JSON.stringify(body),
     createdAt: Date.now(),
     attempts: 0,
+    idempotencyKey,
+    drainingUntil: null as number | null,
   };
   return new Promise((resolve, reject) => {
     const tx = db.transaction(QUEUE_STORE, 'readwrite');
     const store = tx.objectStore(QUEUE_STORE);
     const req = store.add(entry);
     req.onsuccess = () => {
-      resolve({ id: req.result as number, createdAt: entry.createdAt });
+      resolve({ id: req.result as number, createdAt: entry.createdAt, idempotencyKey });
     };
     req.onerror = () => reject(req.error);
     tx.oncomplete = () => db.close();
   });
+}
+
+/**
+ * Intenta tomar el lock de drenado de una entry. Devuelve `true` si
+ * logramos marcarla como "en proceso" (y el caller debe drenarla); `false`
+ * si otro drainer ya la tenia (y debemos saltarla).
+ *
+ * El lock es una sola transaccion readwrite: leer -> decidir -> escribir.
+ * Dos drainers concurrentes no pueden ambos ganar porque IndexedDB
+ * serializa las transacciones readwrite sobre el mismo store.
+ */
+export async function tryAcquireDrainLock(entryId: number): Promise<boolean> {
+  if (typeof indexedDB === 'undefined') return false;
+  const db = await openDb();
+  return new Promise((resolve) => {
+    const tx = db.transaction(QUEUE_STORE, 'readwrite');
+    const store = tx.objectStore(QUEUE_STORE);
+    const getReq = store.get(entryId);
+    getReq.onsuccess = () => {
+      const row = getReq.result as QueueEntry | undefined;
+      if (!row) {
+        resolve(false);
+        return;
+      }
+      const now = Date.now();
+      if (row.drainingUntil && row.drainingUntil > now) {
+        resolve(false);
+        return;
+      }
+      row.drainingUntil = now + DRAIN_LOCK_TTL_MS;
+      store.put(row);
+    };
+    tx.oncomplete = () => {
+      db.close();
+      resolve(true);
+    };
+    tx.onerror = () => resolve(false);
+  });
+}
+
+/** Libera el lock de una entry (si el drenado fallo pero no queremos descartarla). */
+export async function releaseDrainLock(entryId: number): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(QUEUE_STORE, 'readwrite');
+      const store = tx.objectStore(QUEUE_STORE);
+      const getReq = store.get(entryId);
+      getReq.onsuccess = () => {
+        const row = getReq.result as QueueEntry | undefined;
+        if (!row) return;
+        row.drainingUntil = null;
+        store.put(row);
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    /* ignorar */
+  }
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -234,7 +336,20 @@ function withFreshAuth(entry: QueueEntry): Record<string, string> {
   return headers;
 }
 
+// Guard de modulo: solo UN drenado en vuelo a la vez dentro de este
+// contexto JS. Combinado con `drainingUntil` en IndexedDB evita que el
+// Background Sync del SW y el drenado foreground ataquen la misma entry.
+let inflightClientDrain: Promise<{ flushed: number; failed: number }> | null = null;
+
 export async function clientDrainQueue(): Promise<{ flushed: number; failed: number }> {
+  if (inflightClientDrain) return inflightClientDrain;
+  inflightClientDrain = doClientDrain().finally(() => {
+    inflightClientDrain = null;
+  });
+  return inflightClientDrain;
+}
+
+async function doClientDrain(): Promise<{ flushed: number; failed: number }> {
   const entries = await listPending();
   if (!entries.length) return { flushed: 0, failed: 0 };
   let flushed = 0;
@@ -243,6 +358,11 @@ export async function clientDrainQueue(): Promise<{ flushed: number; failed: num
     // Si en mitad del drain el navegador perdio la red, cortamos: las
     // entries restantes se reintentaran en el proximo `online`/`focus`.
     if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
+
+    // Lock por entry: si otro drainer (SW, otro tab, Background Sync) ya
+    // la agarro, saltamos. Evita el double-POST que generaba duplicados.
+    const acquired = await tryAcquireDrainLock(entry.id);
+    if (!acquired) continue;
 
     // Timeout por entry: si el POST se cuelga (proxy, red flakey), no
     // bloqueamos el drain entero esperando indefinido.
@@ -267,6 +387,7 @@ export async function clientDrainQueue(): Promise<{ flushed: number; failed: num
       } else if (res.status === 401) {
         // Token caducado o sesion invalida. No descartamos: reintentaremos
         // cuando el usuario vuelva a iniciar sesion y recupere el foco.
+        await releaseDrainLock(entry.id);
         failed++;
       } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
         // Validacion/conflicto del backend; no tiene sentido reintentar.
@@ -278,10 +399,12 @@ export async function clientDrainQueue(): Promise<{ flushed: number; failed: num
           status: res.status,
         });
       } else {
+        await releaseDrainLock(entry.id);
         failed++;
       }
     } catch {
       window.clearTimeout(timer);
+      await releaseDrainLock(entry.id);
       failed++;
     }
   }

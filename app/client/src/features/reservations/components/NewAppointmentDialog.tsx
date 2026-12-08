@@ -23,6 +23,7 @@ import { listTutors } from '@/features/clients/api';
 import { listPackages } from '@/features/packages/api';
 import { listServices } from '@/features/services/api';
 import { formatMxn } from '@/lib/formatters';
+import { emitQueueMessage } from '@/pwa/offlineQueue';
 import type { SaveReservationPayload } from '../api';
 import type { Station, Stylist } from '../types';
 
@@ -161,13 +162,13 @@ export function NewAppointmentDialog({
       notes: values.notes ? values.notes : null,
       addonServiceIds: values.addonServiceIds,
     };
-    // Cerramos el modal YA, sin esperar a onSubmit. El flujo offline-first
-    // de `createReservation` escribe a IndexedDB en microsegundos y el
-    // OfflineSyncManager se encarga del feedback (toast "guardada",
-    // "sincronizada" o "rechazada"). Antes awaitabamos `onSubmit`, pero si
-    // algo en el pipeline (p. ej. un SW viejo todavia activo, o un tab
-    // pre-update que corre codigo cacheado) tardaba, el modal quedaba
-    // bloqueado. Mejor desacoplar: el modal cierra siempre.
+    // Cerramos el modal YA y emitimos el toast en el MISMO frame — asi
+    // el usuario ve el "Reserva guardada" al instante, aunque el
+    // `enqueueFromClient` tarde algunos ms despues. Antes el toast se
+    // disparaba desde dentro de `createReservation` (despues de IndexedDB),
+    // lo que provocaba que si cualquier await del pipeline tardaba el
+    // feedback llegaba tarde (p. ej. cuando regresaba la red).
+    emitQueueMessage({ type: 'petstyle:queued-reservation', createdAt: Date.now() });
     onCreated(true);
     // Fire-and-forget: disparamos la mutation (que llama a createReservation
     // -> enqueueFromClient + requestFlush). Los errores imposibles de surface
