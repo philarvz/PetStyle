@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Snackbar } from '@mui/material';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   clientDrainQueue,
   countPending,
@@ -23,6 +24,7 @@ import {
  * No renderiza UI permanente; solo snackbars reactivos.
  */
 export function OfflineSyncManager() {
+  const queryClient = useQueryClient();
   const [pending, setPending] = useState<number>(0);
   const [toast, setToast] = useState<{
     severity: 'success' | 'info' | 'warning' | 'error';
@@ -32,36 +34,49 @@ export function OfflineSyncManager() {
   useEffect(() => {
     let cancelled = false;
 
+    const invalidateReservations = () => {
+      // Al sincronizar una reserva pendiente, las vistas que muestran la
+      // agenda deben refrescar para reflejar el nuevo registro. Idempotente:
+      // si no hay queries con ese key no pasa nada.
+      queryClient.invalidateQueries({ queryKey: ['reservations'] });
+      queryClient.invalidateQueries({ queryKey: ['reservations', 'pending-count'] });
+      queryClient.invalidateQueries({ queryKey: ['tracking'] });
+      queryClient.invalidateQueries({ queryKey: ['public-services'] });
+    };
+
     const handle = (msg: QueueMessage) => {
       switch (msg.type) {
         case 'petstyle:queued-reservation':
           setPending((p) => p + 1);
+          // El toast es contextual: si hay red probablemente el sync
+          // ocurra en segundos, asi que mostramos un mensaje optimista;
+          // si no hay red, aclaramos que el envio se hace solo despues.
           setToast({
-            severity: 'info',
-            message: 'Reserva guardada sin conexion. La enviaremos cuando vuelva la red.',
+            severity: 'success',
+            message: navigator.onLine
+              ? 'Reserva guardada. Sincronizando con el servidor...'
+              : 'Reserva guardada sin conexion. Se enviara en cuanto vuelva la red.',
           });
           break;
         case 'petstyle:queued-reservation-synced':
           setPending((p) => Math.max(0, p - 1));
           setToast({
             severity: 'success',
-            message: 'Tu reservacion pendiente se envio correctamente.',
+            message: 'Reserva confirmada en el servidor.',
           });
+          invalidateReservations();
           break;
         case 'petstyle:queued-reservation-rejected':
           setPending((p) => Math.max(0, p - 1));
           setToast({
             severity: 'warning',
             message:
-              'Una reservacion pendiente no pudo registrarse (horario ocupado o datos invalidos).',
+              'Una reservacion pendiente no pudo registrarse (horario ocupado o datos invalidos). Vuelve a capturarla.',
           });
           break;
         case 'petstyle:flush-queue-result':
           if (msg.flushed > 0) {
-            setToast({
-              severity: 'success',
-              message: `Se enviaron ${msg.flushed} reservacion(es) pendientes.`,
-            });
+            invalidateReservations();
           }
           void countPending().then((n) => setPending(n));
           break;
@@ -116,7 +131,7 @@ export function OfflineSyncManager() {
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, []);
+  }, [queryClient]);
 
   return (
     <Snackbar

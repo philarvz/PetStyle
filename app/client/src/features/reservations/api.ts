@@ -74,9 +74,8 @@ export type CreateReservationOutcome =
   | { kind: 'confirmed'; data: Reservation }
   | { kind: 'queued'; data: QueuedReservationResult };
 
-const NETWORK_TIMEOUT_MS = 15000;
 const QUEUED_MESSAGE =
-  'Guardamos la reservacion sin conexion. Se enviara automaticamente cuando vuelva la red; si el horario ya fue tomado al reintentar, te avisaremos.';
+  'Reserva guardada en tu dispositivo. Se envia al servidor en cuanto haya conexion; puedes seguir trabajando.';
 
 function reservationsUrl(): string {
   const base = (api.defaults.baseURL ?? '/api').replace(/\/$/, '');
@@ -84,103 +83,52 @@ function reservationsUrl(): string {
   return `${window.location.origin}${base}/reservations`;
 }
 
-function isNetworkError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const e = err as { response?: unknown; code?: string; message?: string };
-  if (e.response) return false;
-  return (
-    e.code === 'ECONNABORTED' ||
-    e.code === 'ERR_NETWORK' ||
-    e.message === 'Network Error' ||
-    e.message?.includes('timeout') === true
-  );
-}
-
-async function queueReservationLocally(
+/**
+ * Crea una reservacion desde el panel siguiendo el patron offline-first
+ * de una PWA real:
+ *
+ *   1. Guardamos el payload en IndexedDB (cola de `petstyle-offline`).
+ *   2. Avisamos al OfflineSyncManager para que la UI muestre el toast
+ *      y actualice el contador de pendientes.
+ *   3. Resolvemos con `{ kind: 'queued' }` **inmediatamente**: el modal
+ *      puede cerrarse en milisegundos sin importar el estado de la red.
+ *   4. Fire-and-forget: pedimos un flush al SW. Si hay red, drena en
+ *      segundos y emite `petstyle:queued-reservation-synced`. Si no,
+ *      la entry se queda viva en IndexedDB y el proximo `online` /
+ *      `focus` vuelve a intentarlo. Tambien sobrevive cerrar la pestana
+ *      porque Background Sync la retomara en cuanto el navegador vea red.
+ *
+ * Antes intentabamos primero la red (con timeout + AbortController + evento
+ * offline) y encolabamos como fallback. En el deploy con nginx como reverse
+ * proxy, el XHR quedaba "pendiente" (ni fallando ni respondiendo) hasta
+ * recuperar la conexion, dejando el modal en "Guardando..." eterno — el
+ * patron no era offline-first, era "online-con-fallback", que es lo que
+ * el usuario reporto. Con este cambio el save local y el sync estan
+ * completamente desacoplados.
+ *
+ * Trade-off conocido: si el backend responde 4xx (p. ej. 409 por conflicto
+ * de slot) al drenar, la entry se descarta y el OfflineSyncManager muestra
+ * un snackbar warning. El payload original se pierde; el usuario debe
+ * volver a capturar la reserva con otro horario.
+ */
+export async function createReservation(
   payload: SaveReservationPayload,
 ): Promise<CreateReservationOutcome> {
   const token = localStorage.getItem('petstyle.token');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
+
   const entry = await enqueueFromClient(reservationsUrl(), payload, headers);
   emitQueueMessage({ type: 'petstyle:queued-reservation', createdAt: entry.createdAt });
+
+  // Disparamos el drain en background — SIN await. Si hay red, se envia en
+  // segundos; si no, el OfflineSyncManager reintenta en cada `online`/`focus`.
   void requestFlush();
+
   return {
     kind: 'queued',
     data: { status: 'queued', message: QUEUED_MESSAGE, queuedAt: entry.createdAt },
   };
-}
-
-/**
- * Crea una reservacion desde el panel. Patron espejo al del landing:
- *  - si `navigator.onLine === false` cuando se dispara el submit,
- *    encolamos en IndexedDB y resolvemos con `{ kind: 'queued' }` casi
- *    instante, en vez de dejar axios esperando sin red
- *  - si hay red pero el socket se cuelga, axios aborta a los 15s y
- *    tambien encolamos
- *  - si la red se cae **mientras** axios espera, un AbortController
- *    enganchado al evento global `offline` aborta la peticion al instante
- *    (algunos navegadores mantienen el XHR colgado hasta que la red
- *    regresa en lugar de fallarlo rapido)
- *  - errores con response HTTP (400 validacion, 409 conflicto de slot)
- *    se propagan al mutation.onError normal
- *
- * El drenado posterior puede fallar con 409 si el horario ya fue
- * tomado por otra persona cuando la red vuelve; el OfflineSyncManager
- * avisa con un snackbar warning.
- */
-export async function createReservation(
-  payload: SaveReservationPayload,
-): Promise<CreateReservationOutcome> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return queueReservationLocally(payload);
-  }
-
-  // AbortController adicional al timeout de axios: el evento 'offline' nos
-  // avisa en cuanto el navegador detecta corte de red, y abortamos sin
-  // esperar los 15s del timeout — si no, algunos browsers (y la combinacion
-  // nginx + reverse proxy) dejan el POST colgado hasta reconexion.
-  const ctrl = new AbortController();
-  const onOffline = () => ctrl.abort();
-  window.addEventListener('offline', onOffline, { once: true });
-
-  try {
-    const res = await api.post<{ data: Reservation | QueuedReservationResult }>(
-      '/reservations',
-      payload,
-      { timeout: NETWORK_TIMEOUT_MS, signal: ctrl.signal },
-    );
-    const body = res.data?.data;
-    const queued =
-      res.status === 202 ||
-      (body as QueuedReservationResult | undefined)?.status === 'queued';
-    if (queued) {
-      return { kind: 'queued', data: body as QueuedReservationResult };
-    }
-    return { kind: 'confirmed', data: body as Reservation };
-  } catch (err) {
-    // Si el abort fue porque se fue la red o axios timeouteo sin respuesta,
-    // encolamos localmente. Un cancel voluntario del AbortController fuera
-    // de este flujo no existe aqui, asi que CanceledError tambien lo
-    // tratamos como corte de red.
-    if (isNetworkError(err) || isAbortError(err)) {
-      return queueReservationLocally(payload);
-    }
-    throw err;
-  } finally {
-    window.removeEventListener('offline', onOffline);
-  }
-}
-
-function isAbortError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const e = err as { name?: string; code?: string; message?: string };
-  return (
-    e.name === 'CanceledError' ||
-    e.name === 'AbortError' ||
-    e.code === 'ERR_CANCELED' ||
-    (typeof e.message === 'string' && e.message.toLowerCase().includes('canceled'))
-  );
 }
 
 export async function updateReservation(
