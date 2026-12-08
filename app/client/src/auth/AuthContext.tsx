@@ -96,6 +96,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // mismo navegador se veian datos de la sesion anterior (un lider
     // viendo las tarjetas acotadas del estilista previo, por ejemplo).
     queryClient.clear();
+    // El SW cachea GETs de /api/** para que las listas sobrevivan a un
+    // corte de red (network-first + fallback cache). Tras un logout hay
+    // que botar ese cache, si no un segundo usuario en el mismo dispositivo
+    // veria los clientes/agenda del anterior mientras no haya red.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.controller?.postMessage({ type: 'petstyle:clear-api-cache' });
+    }
   }, [queryClient]);
 
   const acknowledgeSessionExpired = useCallback(() => {
