@@ -30,8 +30,13 @@ import {
 import { StationColumn } from '../components/StationColumn';
 import { NewAppointmentDialog } from '../components/NewAppointmentDialog';
 import { HistoryPanel } from '../components/HistoryPanel';
+import { PendingReservationsBanner } from '../components/PendingReservationsBanner';
 import { Tab, Tabs } from '@mui/material';
 import { toLocalIso } from '../lib/slots';
+import { listTutors } from '@/features/clients/api';
+import { listPackages } from '@/features/packages/api';
+import { listServices } from '@/features/services/api';
+import { usePendingReservations } from '@/pwa/usePendingReservations';
 
 function todayIso(): string {
   const d = new Date();
@@ -87,6 +92,27 @@ export function ReservationsPage() {
     queryKey: ['stylists'],
     queryFn: () => listStylists(true),
   });
+
+  // Catalogos usados por el banner de pendientes para resolver los IDs
+  // crudos del payload offline a nombres (mascota, estacion, servicio...).
+  // staleTime generoso: casi nunca cambian.
+  const pendingTutorsQuery = useQuery({
+    queryKey: ['tutors', 'for-pending-banner'],
+    queryFn: () => listTutors({ size: 200 }),
+    staleTime: 60_000,
+  });
+  const pendingPackagesQuery = useQuery({
+    queryKey: ['packages', 'for-pending-banner'],
+    queryFn: () => listPackages({ size: 200 }),
+    staleTime: 60_000,
+  });
+  const pendingServicesQuery = useQuery({
+    queryKey: ['services', 'for-pending-banner'],
+    queryFn: () => listServices({ size: 200 }),
+    staleTime: 60_000,
+  });
+
+  const pendingOfflineReservations = usePendingReservations('/api/reservations');
 
   const reservationsQuery = useQuery({
     queryKey: ['reservations', date],
@@ -248,6 +274,15 @@ export function ReservationsPage() {
         <HistoryPanel />
       ) : (
         <>
+          <PendingReservationsBanner
+            entries={pendingOfflineReservations}
+            stations={stationsQuery.data ?? []}
+            stylists={stylistsQuery.data ?? []}
+            packages={(pendingPackagesQuery.data?.content ?? []).map((p) => ({ id: p.id, name: p.name }))}
+            services={(pendingServicesQuery.data?.content ?? []).map((s) => ({ id: s.id, name: s.name }))}
+            tutors={pendingTutorsQuery.data ?? undefined}
+            online={typeof navigator !== 'undefined' ? navigator.onLine : true}
+          />
           <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
             <IconButton onClick={() => setDate((d) => shiftIso(d, -1))} size="small">
               <ChevronLeftRoundedIcon />
