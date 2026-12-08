@@ -318,14 +318,22 @@ export function ReservationsPage() {
       <NewAppointmentDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
-        onCreated={() => {
+        onCreated={(queued) => {
           setDialogOpen(false);
-          setToast({ msg: 'Reservación creada correctamente.', severity: 'success' });
+          setToast({
+            msg: queued
+              ? 'Reserva guardada sin red. Se enviara sola cuando vuelva la conexion.'
+              : 'Reservación creada correctamente.',
+            severity: 'success',
+          });
         }}
         stations={stations}
         stylists={stylists}
         defaults={dialogDefaults}
-        onSubmit={(payload) => createMutation.mutateAsync(payload).then(() => undefined)}
+        onSubmit={async (payload) => {
+          const outcome = await createMutation.mutateAsync(payload);
+          return { queued: outcome.kind === 'queued' };
+        }}
       />
 
       <Snackbar
