@@ -262,7 +262,7 @@ Entra con el browser: `https://petstyle-test.<TU>.duckdns.org/` → login con `a
 PetStyle/
 └── app/
     ├── Jenkinsfile          ← pipeline (4 stages estilo pmng)
-    ├── docker-compose.yml   ← 2 servicios: petstyle-backend, petstyle-frontend
+    ├── docker-compose.yml   ← servicios `petstyle-api` / `petstyle-front` (imagenes `petstyle-backend` / `petstyle-frontend`)
     ├── .env.example         ← plantilla de vars (NO copies a .env en el repo)
     ├── DEPLOY_TEST.md       ← este archivo
     ├── README.md
