@@ -28,4 +28,10 @@ public interface CatalogPackageRepository extends JpaRepository<CatalogPackage, 
     Optional<CatalogPackage> findByIdWithItems(Long id);
 
     boolean existsByNameIgnoreCase(String name);
+
+    // Para el flujo de UPDATE: excluimos el propio paquete que se edita, si no
+    // la collation accent-insensitive de MySQL (utf8mb4_0900_ai_ci) hacia que
+    // al renombrar "Bano Suave" -> "Baño Suave" el existsByNameIgnoreCase
+    // encontrara el mismo registro y disparara un falso conflicto.
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 }
