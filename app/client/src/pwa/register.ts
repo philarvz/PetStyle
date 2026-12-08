@@ -22,9 +22,16 @@ export function registerPwa() {
   if (!('serviceWorker' in navigator)) return;
   if (import.meta.env.DEV) return;
 
+  // En despliegues bajo subruta (p. ej. /petstyle-test/) el SW vive en
+  // `${BASE_URL}sw.js`. Antes usabamos '/sw.js' absoluto y el navegador
+  // pedia /sw.js al root del dominio (404), asi que el SW nunca quedaba
+  // registrado y toda la PWA se caia.
+  const base = import.meta.env.BASE_URL;
+  const swUrl = `${base}sw.js`;
+
   window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register('/sw.js')
+      .register(swUrl, { scope: base })
       .then((reg) => {
         if (reg.waiting) {
           waitingSw = reg.waiting;

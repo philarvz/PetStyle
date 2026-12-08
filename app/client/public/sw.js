@@ -10,23 +10,32 @@
 //
 // Deliberadamente sin Workbox para no agregar dependencias de build.
 
-const VERSION = 'petstyle-v2';
+const VERSION = 'petstyle-v3';
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
+
+// El SW puede estar registrado bajo subruta (p. ej. /petstyle-test/) o en la raiz.
+// Derivamos el path desde su propio scope para que todas las URLs internas
+// (precache, fallbacks, shell) apunten al lugar correcto en ambos casos.
+const SCOPE_PATH = new URL(self.registration.scope).pathname;
+const SHELL_URL = SCOPE_PATH;
+const INDEX_URL = `${SCOPE_PATH}index.html`;
+const OFFLINE_URL = `${SCOPE_PATH}offline.html`;
+const ENV_URL = `${SCOPE_PATH}env.js`;
 
 // Lo minimo para que la app abra offline y pueda mostrar la pantalla
 // 'Sin conexion' aunque el usuario nunca haya visitado /offline.html.
 const PRECACHE_URLS = [
-  '/',
-  '/index.html',
-  '/offline.html',
-  '/manifest.webmanifest',
-  '/favicon.svg',
-  '/icons/icon.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-maskable-512.png',
-  '/icons/apple-touch-icon.png',
+  SHELL_URL,
+  INDEX_URL,
+  OFFLINE_URL,
+  `${SCOPE_PATH}manifest.webmanifest`,
+  `${SCOPE_PATH}favicon.svg`,
+  `${SCOPE_PATH}icons/icon.svg`,
+  `${SCOPE_PATH}icons/icon-192.png`,
+  `${SCOPE_PATH}icons/icon-512.png`,
+  `${SCOPE_PATH}icons/icon-maskable-512.png`,
+  `${SCOPE_PATH}icons/apple-touch-icon.png`,
 ];
 
 // -------------------- IndexedDB (cola offline) --------------------
@@ -252,8 +261,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
 
   // Las llamadas al backend (POST/PUT/DELETE) las manejamos aparte para
-  // encolar la reservacion publica si cae la red.
-  if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) {
+  // encolar la reservacion publica si cae la red. En deploys bajo subruta
+  // el API esta en ${SCOPE_PATH}api/, por eso comparamos contra la ruta
+  // scoped y tambien contra el string crudo (dev local sin basepath).
+  const apiScopedPrefix = `${SCOPE_PATH}api/`;
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith(apiScopedPrefix) || url.pathname.startsWith('/api/'))
+  ) {
     if (isQueueableRequest(url, req.method)) {
       event.respondWith(handleQueueableRequest(req));
     }
@@ -265,7 +280,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Config dinamico generado por nginx: siempre fresco.
-  if (url.pathname === '/env.js') return;
+  if (url.pathname === ENV_URL || url.pathname === '/env.js') return;
 
   // Navegacion (HTML): network-first con fallback a cache y al shell.
   if (req.mode === 'navigate') {
@@ -284,7 +299,7 @@ async function navigationHandler(req) {
     // detras de un reverse proxy mal configurado), caemos al index.html
     // cacheado: la SPA se encarga del routing client-side.
     if (!fresh.ok && fresh.status >= 400) {
-      const shell = await caches.match('/index.html') || await caches.match('/');
+      const shell = (await caches.match(INDEX_URL)) || (await caches.match(SHELL_URL));
       if (shell) return shell;
     } else {
       const cache = await caches.open(RUNTIME);
@@ -294,9 +309,9 @@ async function navigationHandler(req) {
   } catch {
     const cached = await caches.match(req);
     if (cached) return cached;
-    const shell = await caches.match('/index.html') || await caches.match('/');
+    const shell = (await caches.match(INDEX_URL)) || (await caches.match(SHELL_URL));
     if (shell) return shell;
-    const offline = await caches.match('/offline.html');
+    const offline = await caches.match(OFFLINE_URL);
     return offline ?? new Response('Sin conexion', { status: 503 });
   }
 }
