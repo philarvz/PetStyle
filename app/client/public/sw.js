@@ -10,7 +10,7 @@
 //
 // Deliberadamente sin Workbox para no agregar dependencias de build.
 
-const VERSION = 'petstyle-v3';
+const VERSION = 'petstyle-v4';
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 
@@ -122,11 +122,13 @@ async function updateAttempts(id, lastError) {
   });
 }
 
-// Rutas que vamos a encolar cuando el POST falle por red caida. Lo
-// restringimos a reservacion publica para no retentar endpoints que
-// requieren un Authorization con JWT valido (riesgo de replay con
-// token caducado).
-const QUEUEABLE_PATHS = ['/api/public/reservations'];
+// Rutas que vamos a encolar cuando el POST falle por red caida.
+//  - /api/public/reservations: la reserva publica desde la landing (sin JWT).
+//  - /api/reservations: alta de reserva desde el panel (requiere JWT).
+// Usamos coincidencia exacta de ruta: `endsWith` incluyendo el prefijo
+// previo evita que confundamos p. ej. /api/reservations/42/status (PATCH)
+// con el POST /api/reservations.
+const QUEUEABLE_PATHS = ['/api/public/reservations', '/api/reservations'];
 
 function isQueueableRequest(url, method) {
   if (method !== 'POST') return false;
@@ -136,9 +138,14 @@ function isQueueableRequest(url, method) {
 async function cloneRequestForQueue(req) {
   const body = await req.clone().text();
   const headers = {};
+  const url = new URL(req.url);
+  const isPublic = url.pathname.includes('/api/public/');
   req.headers.forEach((v, k) => {
-    // Nunca guardamos Authorization por seguridad (y no hace falta para publico).
-    if (k.toLowerCase() === 'authorization') return;
+    // En endpoints publicos no almacenamos Authorization (no hace falta y
+    // reduce exposicion). En endpoints del panel lo conservamos para que
+    // el reenvio tenga el JWT valido; si al drenar el token esta caducado
+    // el cliente/SW lo refrescara con el del localStorage.
+    if (isPublic && k.toLowerCase() === 'authorization') return;
     headers[k] = v;
   });
   return {
@@ -149,6 +156,16 @@ async function cloneRequestForQueue(req) {
     createdAt: Date.now(),
     attempts: 0,
   };
+}
+
+function withFreshAuthHeaders(entry) {
+  const headers = { ...entry.headers };
+  const isPublic = /\/api\/public\//i.test(entry.url);
+  if (isPublic) return headers;
+  // El SW no tiene acceso al localStorage del cliente; si tenemos un
+  // Authorization guardado seguimos usandolo. El cliente (en foreground)
+  // puede drenar con el token fresco via `clientDrainQueue`.
+  return headers;
 }
 
 async function notifyClients(message) {
@@ -165,7 +182,7 @@ async function flushQueue() {
     try {
       const res = await fetch(entry.url, {
         method: entry.method,
-        headers: entry.headers,
+        headers: withFreshAuthHeaders(entry),
         body: entry.body,
       });
       if (res.ok) {
@@ -176,9 +193,14 @@ async function flushQueue() {
           id: entry.id,
           createdAt: entry.createdAt,
         });
+      } else if (res.status === 401) {
+        // Token caducado desde que se encolo. No descartamos: el cliente
+        // reintentara cuando el usuario vuelva a abrir la app logueado.
+        await updateAttempts(entry.id, 'HTTP 401 (auth expirada)');
+        failed++;
       } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
-        // La BD rechazo el payload (validacion, conflicto, etc). Reintentar
-        // no cambiara el resultado; lo descartamos para no bloquear la cola.
+        // La BD rechazo el payload (validacion, conflicto de slot, etc).
+        // Reintentar no cambiara el resultado; descartamos para no bloquear.
         await removeQueued(entry.id);
         failed++;
         await notifyClients({

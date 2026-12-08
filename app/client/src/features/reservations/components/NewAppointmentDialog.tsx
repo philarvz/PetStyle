@@ -45,11 +45,11 @@ type FormValues = z.infer<typeof schema>;
 type Props = {
   open: boolean;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (queued: boolean) => void;
   stations: Station[];
   stylists: Stylist[];
   defaults?: { stationId?: number; startAt?: string };
-  onSubmit: (payload: SaveReservationPayload) => Promise<void>;
+  onSubmit: (payload: SaveReservationPayload) => Promise<{ queued: boolean }>;
 };
 
 export function NewAppointmentDialog({
@@ -163,8 +163,8 @@ export function NewAppointmentDialog({
         notes: values.notes ? values.notes : null,
         addonServiceIds: values.addonServiceIds,
       };
-      await onSubmit(payload);
-      onCreated();
+      const result = await onSubmit(payload);
+      onCreated(result?.queued ?? false);
     } catch (err) {
       const msg =
         err instanceof AxiosError

@@ -38,10 +38,16 @@ export type QueueEntry = {
  * === false`) o cuando la peticion se cae antes de que el SW pueda
  * interceptarla (p. ej. un deploy donde el SW aun no esta registrado).
  * El SW lee la misma cola para reenviar cuando vuelva la red.
+ *
+ * `headers` es opcional: si el endpoint requiere Authorization, pasalo
+ * aqui. En el drain, si el header dejo de ser valido antes de que
+ * volviera la red, intentamos refrescarlo con el token actual del
+ * localStorage.
  */
 export async function enqueueFromClient(
   url: string,
   body: unknown,
+  headers: Record<string, string> = { 'Content-Type': 'application/json' },
 ): Promise<{ id: number; createdAt: number }> {
   if (typeof indexedDB === 'undefined') {
     throw new Error('IndexedDB no disponible');
@@ -50,7 +56,7 @@ export async function enqueueFromClient(
   const entry = {
     url,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: typeof body === 'string' ? body : JSON.stringify(body),
     createdAt: Date.now(),
     attempts: 0,
@@ -204,6 +210,30 @@ async function removePending(id: number): Promise<void> {
  * el por Background Sync o via message, que es mas robusto porque
  * sobrevive al cierre de la pestana.
  */
+/**
+ * Refresca el header `Authorization` con el token actual del
+ * localStorage justo antes de reenviar. Si la entry se encolo con un
+ * token caducado, igual intentamos con el vigente; si tampoco hay token
+ * vigente (el usuario cerro sesion), dejamos el header original —
+ * probablemente el backend respondera 401 y nosotros lo trataremos
+ * como transitorio (no se descarta, se reintenta despues).
+ */
+function withFreshAuth(entry: QueueEntry): Record<string, string> {
+  const headers = { ...entry.headers };
+  const token = (() => {
+    try {
+      return localStorage.getItem('petstyle.token');
+    } catch {
+      return null;
+    }
+  })();
+  const isPublic = /\/api\/public\//i.test(entry.url);
+  if (!isPublic && token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
 export async function clientDrainQueue(): Promise<{ flushed: number; failed: number }> {
   const entries = await listPending();
   if (!entries.length) return { flushed: 0, failed: 0 };
@@ -213,7 +243,7 @@ export async function clientDrainQueue(): Promise<{ flushed: number; failed: num
     try {
       const res = await fetch(entry.url, {
         method: entry.method,
-        headers: entry.headers,
+        headers: withFreshAuth(entry),
         body: entry.body,
       });
       if (res.ok) {
@@ -224,6 +254,10 @@ export async function clientDrainQueue(): Promise<{ flushed: number; failed: num
           id: entry.id,
           createdAt: entry.createdAt,
         });
+      } else if (res.status === 401) {
+        // Token caducado o sesion invalida. No descartamos: reintentaremos
+        // cuando el usuario vuelva a iniciar sesion y recupere el foco.
+        failed++;
       } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
         // Validacion/conflicto del backend; no tiene sentido reintentar.
         await removePending(entry.id);
