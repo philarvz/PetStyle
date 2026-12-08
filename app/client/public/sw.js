@@ -179,12 +179,20 @@ async function flushQueue() {
   let flushed = 0;
   let failed = 0;
   for (const entry of entries) {
+    // Si en mitad del drain el navegador perdio la red, no seguimos
+    // intentando; dejamos las entries para la proxima pasada.
+    if (self.navigator && self.navigator.onLine === false) break;
+
+    const ctrl = new AbortController();
+    const timeout = setTimeout(() => ctrl.abort(), 10000);
     try {
       const res = await fetch(entry.url, {
         method: entry.method,
         headers: withFreshAuthHeaders(entry),
         body: entry.body,
+        signal: ctrl.signal,
       });
+      clearTimeout(timeout);
       if (res.ok) {
         await removeQueued(entry.id);
         flushed++;
@@ -213,6 +221,7 @@ async function flushQueue() {
         failed++;
       }
     } catch (err) {
+      clearTimeout(timeout);
       await updateAttempts(entry.id, err && err.message ? err.message : 'network error');
       failed++;
     }
@@ -422,43 +431,59 @@ async function cacheFirst(req) {
 }
 
 async function handleQueueableRequest(req) {
+  // Cliente offline o pendiente de reconectar: ni intentamos el fetch,
+  // encolamos directo. Evita que el SW quede esperando a un socket que no
+  // va a resolverse (DevTools throttling, proxy nginx manteniendo la
+  // peticion pending, etc.).
+  if (self.navigator && self.navigator.onLine === false) {
+    return queueAndRespond(req);
+  }
+
+  // Timeout propio: si el fetch del SW cuelga (reverse proxy que no responde
+  // en offline), no queremos que el XHR del cliente quede eterno. 8s es
+  // suficiente para un POST normal; si vence, caemos a la cola.
+  const ctrl = new AbortController();
+  const timeout = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetch(req.clone());
+    const res = await fetch(req.clone(), { signal: ctrl.signal });
+    clearTimeout(timeout);
     return res;
   } catch {
-    // Sin red. Clonamos el request y lo guardamos para reintentar luego.
-    try {
-      const entry = await cloneRequestForQueue(req);
-      await enqueueRequest(entry);
-      if ('sync' in self.registration) {
-        try {
-          await self.registration.sync.register('petstyle-reservations-sync');
-        } catch {
-          /* el navegador rechazo la suscripcion; drenaremos en foreground */
-        }
+    clearTimeout(timeout);
+    return queueAndRespond(req);
+  }
+}
+
+async function queueAndRespond(req) {
+  try {
+    const entry = await cloneRequestForQueue(req);
+    await enqueueRequest(entry);
+    if ('sync' in self.registration) {
+      try {
+        await self.registration.sync.register('petstyle-reservations-sync');
+      } catch {
+        /* el navegador rechazo la suscripcion; drenaremos en foreground */
       }
-      await notifyClients({ type: 'petstyle:queued-reservation', createdAt: entry.createdAt });
-      // Respondemos con un 202 Accepted y un payload que el cliente
-      // interpreta como 'reserva pendiente de envio'.
-      return new Response(
-        JSON.stringify({
-          data: {
-            status: 'queued',
-            message:
-              'Guardamos tu reservacion sin conexion. Se enviara en automatico cuando vuelva la red.',
-            queuedAt: entry.createdAt,
-          },
-        }),
-        {
-          status: 202,
-          headers: { 'Content-Type': 'application/json', 'X-Petstyle-Queued': '1' },
-        },
-      );
-    } catch (err) {
-      return new Response(
-        JSON.stringify({ error: 'offline-queue-failed', detail: String(err) }),
-        { status: 503, headers: { 'Content-Type': 'application/json' } },
-      );
     }
+    await notifyClients({ type: 'petstyle:queued-reservation', createdAt: entry.createdAt });
+    return new Response(
+      JSON.stringify({
+        data: {
+          status: 'queued',
+          message:
+            'Reserva guardada en tu dispositivo. Se enviara en automatico cuando vuelva la red.',
+          queuedAt: entry.createdAt,
+        },
+      }),
+      {
+        status: 202,
+        headers: { 'Content-Type': 'application/json', 'X-Petstyle-Queued': '1' },
+      },
+    );
+  } catch (err) {
+    return new Response(
+      JSON.stringify({ error: 'offline-queue-failed', detail: String(err) }),
+      { status: 503, headers: { 'Content-Type': 'application/json' } },
+    );
   }
 }
