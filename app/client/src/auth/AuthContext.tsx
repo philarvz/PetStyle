@@ -100,7 +100,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const acknowledgeSessionExpired = useCallback(() => {
     setSessionExpired(false);
     logout();
-    window.location.replace('/login');
+    // El modal vive fuera del RouterProvider (ver App.tsx) asi que no
+    // podemos usar useNavigate. Prefijamos el BASE_URL de Vite para no
+    // caer al 404 del servidor cuando el front se despliega bajo una
+    // subruta (p. ej. /petstyle-test/): un '/login' pelado se sale del
+    // basename del router y nginx lo sirve como ruta inexistente.
+    const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+    window.location.replace(`${base}/login`);
   }, [logout]);
 
   const value = useMemo<AuthContextValue>(
