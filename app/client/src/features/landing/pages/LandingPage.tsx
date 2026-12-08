@@ -8,6 +8,7 @@ import {
   type PublicReservationPayload,
   type PublicReservationResult,
   type PublicService,
+  type QueuedReservationResult,
 } from '../api';
 import { LandingHeader } from '../components/LandingHeader';
 import { HeroSection } from '../components/HeroSection';
@@ -20,6 +21,7 @@ export function LandingPage() {
   const bookingRef = useRef<HTMLElement | null>(null);
   const [preselectedServiceId, setPreselectedServiceId] = useState<number | null>(null);
   const [confirmation, setConfirmation] = useState<PublicReservationResult | null>(null);
+  const [queuedConfirmation, setQueuedConfirmation] = useState<QueuedReservationResult | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const servicesQuery = useQuery({
@@ -29,9 +31,15 @@ export function LandingPage() {
 
   const reserveMutation = useMutation({
     mutationFn: (payload: PublicReservationPayload) => createPublicReservation(payload),
-    onSuccess: (data) => {
+    onSuccess: (outcome) => {
       setServerError(null);
-      setConfirmation(data);
+      if (outcome.kind === 'queued') {
+        setConfirmation(null);
+        setQueuedConfirmation(outcome.data);
+      } else {
+        setQueuedConfirmation(null);
+        setConfirmation(outcome.data);
+      }
     },
     onError: (err: any) => {
       setServerError(err?.response?.data?.message ?? 'No pudimos registrar la cita. Intenta en un momento.');
@@ -70,6 +78,14 @@ export function LandingPage() {
         result={confirmation}
         onClose={() => {
           setConfirmation(null);
+          setPreselectedServiceId(null);
+        }}
+      />
+      <ConfirmationDialog
+        open={!!queuedConfirmation}
+        queued={queuedConfirmation}
+        onClose={() => {
+          setQueuedConfirmation(null);
           setPreselectedServiceId(null);
         }}
       />
