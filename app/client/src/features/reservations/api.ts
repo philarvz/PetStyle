@@ -1,5 +1,5 @@
 import { api } from '@/api/client';
-import { emitQueueMessage, enqueueFromClient, requestFlush } from '@/pwa/offlineQueue';
+import { enqueueFromClient, requestFlush } from '@/pwa/offlineQueue';
 import type {
   Reservation,
   ReservationBaseKind,
@@ -119,7 +119,10 @@ export async function createReservation(
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const entry = await enqueueFromClient(reservationsUrl(), payload, headers);
-  emitQueueMessage({ type: 'petstyle:queued-reservation', createdAt: entry.createdAt });
+  // Nota: el toast "Reserva guardada" ya se emitio desde el click del
+  // dialog (NewAppointmentDialog) via emitQueueMessage, para que el
+  // feedback aparezca en el mismo frame que el modal cierra. Aqui solo
+  // disparamos el sync.
 
   // Disparamos el drain en background — SIN await. Si hay red, se envia en
   // segundos; si no, el OfflineSyncManager reintenta en cada `online`/`focus`.

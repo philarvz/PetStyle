@@ -13,6 +13,7 @@ import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import { forwardRef, useEffect, useMemo, useState } from 'react';
 import { palette } from '@/theme';
 import { formatMxn } from '@/lib/formatters';
+import { emitQueueMessage } from '@/pwa/offlineQueue';
 import type { PublicReservationPayload, PublicService } from '../api';
 
 type Props = {
@@ -79,6 +80,9 @@ export const BookingSection = forwardRef<HTMLElement, Props>(function BookingSec
       setLocalError('Llena nombre, teléfono, nombre de la mascota y el servicio.');
       return;
     }
+    // Emitimos el toast "Reserva guardada" en el mismo frame que el click,
+    // sin esperar al write en IndexedDB — el feedback aparece al instante.
+    emitQueueMessage({ type: 'petstyle:queued-reservation', createdAt: Date.now() });
     onSubmit({
       tutorName: tutorName.trim(),
       phone: phone.trim(),
