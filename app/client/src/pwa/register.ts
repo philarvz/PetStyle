@@ -34,6 +34,12 @@ export function registerPwa() {
       .register(swUrl, { scope: base })
       .then((reg) => {
         if (reg.waiting) {
+          // Hay una version nueva ya instalada en espera — en vez de
+          // mostrar el toast y esperar al click del usuario, pedimos a esa
+          // SW que tome control ya. En deploys con bugs criticos (como el
+          // que no cerraba el modal offline), queremos que todo cliente
+          // conectado se actualice sin intervencion.
+          reg.waiting.postMessage('SKIP_WAITING');
           waitingSw = reg.waiting;
           updateListeners.forEach((cb) => cb());
         }
@@ -42,11 +48,26 @@ export function registerPwa() {
           if (!installing) return;
           installing.addEventListener('statechange', () => {
             if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+              installing.postMessage('SKIP_WAITING');
               waitingSw = installing;
               updateListeners.forEach((cb) => cb());
             }
           });
         });
+
+        // Chequea actualizaciones agresivamente:
+        //  - al enfocar la pestana (el usuario regresa a la app)
+        //  - cada 10 minutos de uso
+        // Asi reducimos la ventana en la que un cliente sigue corriendo
+        // JS cacheado de una version vieja despues de un deploy.
+        const checkForUpdate = () => {
+          reg.update().catch(() => undefined);
+        };
+        window.addEventListener('focus', checkForUpdate);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') checkForUpdate();
+        });
+        setInterval(checkForUpdate, 10 * 60 * 1000);
       })
       .catch(() => {
         /* ignoramos: el SW es opcional, la app sigue funcionando */
