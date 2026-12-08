@@ -7,6 +7,7 @@ import { AuthProvider } from '@/auth/AuthContext';
 import { SessionExpiredGuard } from '@/auth/SessionExpiredGuard';
 import { router } from '@/router';
 import { PwaUpdatePrompt } from '@/pwa/PwaUpdatePrompt';
+import { OfflineSyncManager } from '@/pwa/OfflineSyncManager';
 
 export function App() {
   return (
@@ -17,6 +18,7 @@ export function App() {
           <RouterProvider router={router} />
           <SessionExpiredGuard />
           <PwaUpdatePrompt />
+          <OfflineSyncManager />
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>
