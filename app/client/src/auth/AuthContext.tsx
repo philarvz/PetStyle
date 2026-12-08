@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { SESSION_EXPIRED_EVENT } from '@/api/client';
+import { router } from '@/router';
 import { isTokenExpired, readTokenExpiration } from './jwt';
 
 export type AuthUser = {
@@ -101,12 +102,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpired(false);
     logout();
     // El modal vive fuera del RouterProvider (ver App.tsx) asi que no
-    // podemos usar useNavigate. Prefijamos el BASE_URL de Vite para no
-    // caer al 404 del servidor cuando el front se despliega bajo una
-    // subruta (p. ej. /petstyle-test/): un '/login' pelado se sale del
-    // basename del router y nginx lo sirve como ruta inexistente.
-    const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-    window.location.replace(`${base}/login`);
+    // podemos usar useNavigate. Antes haciamos window.location.replace,
+    // pero eso disparaba un GET real a /login y, en servidores donde el
+    // nginx que sirve el SPA no estaba bien configurado (p. ej. un reverse
+    // proxy sin fallback a index.html para rutas desconocidas), la
+    // peticion caia al 404 del servidor en vez de resolverse al Login.
+    // Con router.navigate hacemos la transicion totalmente client-side:
+    // no hay request HTTP a /login, el basename lo maneja el propio
+    // router y el LoginPage se monta directamente.
+    router.navigate('/login', { replace: true });
   }, [logout]);
 
   const value = useMemo<AuthContextValue>(

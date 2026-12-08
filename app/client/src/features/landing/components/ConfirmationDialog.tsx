@@ -9,13 +9,15 @@ import {
   Typography,
 } from '@mui/material';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import CloudOffRoundedIcon from '@mui/icons-material/CloudOffRounded';
 import { palette } from '@/theme';
 import { formatMxn } from '@/lib/formatters';
-import type { PublicReservationResult } from '../api';
+import type { PublicReservationResult, QueuedReservationResult } from '../api';
 
 type Props = {
   open: boolean;
-  result: PublicReservationResult | null;
+  result?: PublicReservationResult | null;
+  queued?: QueuedReservationResult | null;
   onClose: () => void;
 };
 
@@ -30,7 +32,48 @@ function formatWhen(iso: string): string {
   });
 }
 
-export function ConfirmationDialog({ open, result, onClose }: Props) {
+export function ConfirmationDialog({ open, result, queued, onClose }: Props) {
+  if (queued) {
+    return (
+      <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ textAlign: 'center', pt: 4 }}>
+          <Stack alignItems="center" spacing={1.5}>
+            <Box
+              sx={{
+                width: 64,
+                height: 64,
+                borderRadius: '50%',
+                bgcolor: palette.pinkContainer,
+                display: 'grid',
+                placeItems: 'center',
+                color: palette.primary,
+              }}
+            >
+              <CloudOffRoundedIcon sx={{ fontSize: 36 }} />
+            </Box>
+            <Typography variant="h5" sx={{ fontWeight: 700 }}>
+              Reserva guardada sin conexion
+            </Typography>
+          </Stack>
+        </DialogTitle>
+        <DialogContent sx={{ textAlign: 'center' }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {queued.message}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            Puedes cerrar la app. En cuanto el telefono recupere internet, la reservacion se
+            registrara sola en nuestra base. Te avisamos aqui mismo cuando se confirme.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3, pt: 1 }}>
+          <Button variant="contained" fullWidth onClick={onClose} sx={{ bgcolor: palette.primary }}>
+            Entendido
+          </Button>
+        </DialogActions>
+      </Dialog>
+    );
+  }
+
   if (!result) return null;
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">

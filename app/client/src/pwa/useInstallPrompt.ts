@@ -9,8 +9,8 @@ type BeforeInstallPromptEvent = Event & {
 /**
  * Atrapa el evento `beforeinstallprompt` (Chrome/Edge/Android) y
  * expone un prompt que el usuario puede disparar desde un boton. En
- * iOS el prompt no existe; ahi devolvemos `canPrompt=false` y la UI
- * debe mostrar instrucciones manuales (compartir -> agregar a inicio).
+ * iOS el prompt no existe; devolvemos `isIos=true` para que la UI
+ * muestre las instrucciones manuales (compartir -> agregar a inicio).
  *
  * Tambien detecta si la app ya esta instalada (`display-mode:
  * standalone`) para no insistir con el boton.
@@ -18,6 +18,7 @@ type BeforeInstallPromptEvent = Event & {
 export function useInstallPrompt() {
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState<boolean>(() => isStandalone());
+  const [isIos] = useState<boolean>(() => isIosDevice());
 
   useEffect(() => {
     const onBeforeInstallPrompt = (e: Event) => {
@@ -45,7 +46,12 @@ export function useInstallPrompt() {
   };
 
   return {
+    // Chrome/Edge/Android: ya recibimos el beforeinstallprompt y podemos disparar
+    // el dialogo nativo directamente.
     canPrompt: !!promptEvent && !installed,
+    // iOS/iPadOS Safari: no hay beforeinstallprompt. Si no esta instalada aun,
+    // la UI debe ofrecer instrucciones manuales (compartir -> agregar a inicio).
+    needsIosInstructions: isIos && !installed,
     installed,
     prompt,
   };
@@ -57,4 +63,14 @@ function isStandalone(): boolean {
   if (mql?.matches) return true;
   // iOS: window.navigator.standalone
   return (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+}
+
+function isIosDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ua = window.navigator.userAgent || '';
+  // iPadOS 13+ se reporta como MacIntel con touch; lo cubrimos con maxTouchPoints.
+  const isIpadOs =
+    ua.includes('Macintosh') &&
+    (window.navigator as unknown as { maxTouchPoints?: number }).maxTouchPoints! > 1;
+  return /iPad|iPhone|iPod/.test(ua) || isIpadOs;
 }
