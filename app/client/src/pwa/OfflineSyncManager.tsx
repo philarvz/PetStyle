@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Alert, Snackbar } from '@mui/material';
-import { countPending, onQueueMessage, requestFlush } from './offlineQueue';
+import {
+  clientDrainQueue,
+  countPending,
+  onQueueMessage,
+  requestFlush,
+  subscribeQueueMessages,
+  type QueueMessage,
+} from './offlineQueue';
 
 /**
  * Coordina la cola offline de reservaciones:
@@ -10,6 +17,8 @@ import { countPending, onQueueMessage, requestFlush } from './offlineQueue';
  *    para iOS Safari, que no soporta Background Sync)
  *  - muestra toasts cuando una reservacion encolada se sincroniza o se
  *    rechaza
+ *  - si el SW no esta registrado (entorno dev, o un deploy donde la PWA
+ *    aun no esta en linea), drena desde el cliente como fallback
  *
  * No renderiza UI permanente; solo snackbars reactivos.
  */
@@ -22,13 +31,8 @@ export function OfflineSyncManager() {
 
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
-      const n = await countPending();
-      if (!cancelled) setPending(n);
-      if (n > 0 && navigator.onLine) void requestFlush();
-    })();
 
-    const unsub = onQueueMessage((msg) => {
+    const handle = (msg: QueueMessage) => {
       switch (msg.type) {
         case 'petstyle:queued-reservation':
           setPending((p) => p + 1);
@@ -62,18 +66,42 @@ export function OfflineSyncManager() {
           void countPending().then((n) => setPending(n));
           break;
       }
-    });
+    };
+
+    const tryDrain = async () => {
+      // Pedimos drenar por el camino 'bonito' primero (SW + Background Sync).
+      await requestFlush();
+      // Si el SW no esta, hacemos drenado en foreground. Es idempotente:
+      // si ya fue drenado por el SW, no habra entries pendientes.
+      const hasActiveSw =
+        'serviceWorker' in navigator && !!navigator.serviceWorker.controller;
+      if (!hasActiveSw) {
+        await clientDrainQueue();
+      }
+      if (!cancelled) {
+        const n = await countPending();
+        setPending(n);
+      }
+    };
+
+    void (async () => {
+      const n = await countPending();
+      if (!cancelled) setPending(n);
+      if (n > 0 && navigator.onLine) await tryDrain();
+    })();
+
+    const unsubSw = onQueueMessage(handle);
+    const unsubClient = subscribeQueueMessages(handle);
 
     const onOnline = () => {
-      if (pending > 0) void requestFlush();
+      void tryDrain();
     };
     const onFocus = () => {
-      // Al regresar a la pestaña, revisamos si hay pendientes aunque el
-      // evento online no haya disparado (iOS a veces lo salta).
-      void countPending().then((n) => {
+      void (async () => {
+        const n = await countPending();
         setPending(n);
-        if (n > 0 && navigator.onLine) void requestFlush();
-      });
+        if (n > 0 && navigator.onLine) await tryDrain();
+      })();
     };
 
     window.addEventListener('online', onOnline);
@@ -82,12 +110,13 @@ export function OfflineSyncManager() {
 
     return () => {
       cancelled = true;
-      unsub();
+      unsubSw();
+      unsubClient();
       window.removeEventListener('online', onOnline);
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [pending]);
+  }, []);
 
   return (
     <Snackbar
@@ -95,6 +124,8 @@ export function OfflineSyncManager() {
       autoHideDuration={4500}
       onClose={() => setToast(null)}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      // Clave para mobile: el snackbar debe quedar sobre la safe area.
+      sx={{ mb: { xs: pending > 0 ? 6 : 0 } }}
     >
       {toast ? (
         <Alert

@@ -19,4 +19,11 @@ public interface CatalogServiceRepository extends JpaRepository<CatalogService, 
     Page<CatalogService> findByCategory(ServiceCategory category, Pageable pageable);
 
     boolean existsByNameIgnoreCase(String name);
+
+    // Mismo motivo que en CatalogPackageRepository: al editar un servicio y
+    // solo cambiar el nombre entre variantes "equivalentes" para la collation
+    // accent-insensitive (p. ej. "Corte de Unas" -> "Corte de Uñas"), la
+    // consulta ignore-case matcheaba contra el mismo registro y lanzaba un
+    // conflicto falso.
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 }

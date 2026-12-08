@@ -54,8 +54,13 @@ public class CatalogServiceService {
     @Transactional
     public CatalogService update(Long id, SaveServiceRequest r) {
         CatalogService s = get(id);
-        if (!s.getName().equalsIgnoreCase(r.name())
-                && repository.existsByNameIgnoreCase(r.name())) {
+        // Mismo caso que en paquetes: el equalsIgnoreCase de Java es
+        // accent-sensitive y la collation de MySQL (utf8mb4_0900_ai_ci) no.
+        // Al cambiar "Corte de Unas" por "Corte de Uñas" el guard local
+        // dejaba pasar la consulta y la BD encontraba al mismo registro,
+        // lanzando un conflicto fantasma. Excluimos el propio id en el
+        // query y nos olvidamos del guard local.
+        if (repository.existsByNameIgnoreCaseAndIdNot(r.name(), id)) {
             throw ApiException.conflict("Ya existe un servicio con el nombre: " + r.name());
         }
         apply(s, r);
