@@ -240,12 +240,22 @@ export async function clientDrainQueue(): Promise<{ flushed: number; failed: num
   let flushed = 0;
   let failed = 0;
   for (const entry of entries) {
+    // Si en mitad del drain el navegador perdio la red, cortamos: las
+    // entries restantes se reintentaran en el proximo `online`/`focus`.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
+
+    // Timeout por entry: si el POST se cuelga (proxy, red flakey), no
+    // bloqueamos el drain entero esperando indefinido.
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 10000);
     try {
       const res = await fetch(entry.url, {
         method: entry.method,
         headers: withFreshAuth(entry),
         body: entry.body,
+        signal: ctrl.signal,
       });
+      window.clearTimeout(timer);
       if (res.ok) {
         await removePending(entry.id);
         flushed++;
@@ -271,6 +281,7 @@ export async function clientDrainQueue(): Promise<{ flushed: number; failed: num
         failed++;
       }
     } catch {
+      window.clearTimeout(timer);
       failed++;
     }
   }
