@@ -115,10 +115,13 @@ async function queueReservationLocally(
  * Crea una reservacion desde el panel. Patron espejo al del landing:
  *  - si `navigator.onLine === false` cuando se dispara el submit,
  *    encolamos en IndexedDB y resolvemos con `{ kind: 'queued' }` casi
- *    instante, en vez de dejar axios esperando sin red (que era lo que
- *    dejaba el boton "Guardando..." eterno)
+ *    instante, en vez de dejar axios esperando sin red
  *  - si hay red pero el socket se cuelga, axios aborta a los 15s y
  *    tambien encolamos
+ *  - si la red se cae **mientras** axios espera, un AbortController
+ *    enganchado al evento global `offline` aborta la peticion al instante
+ *    (algunos navegadores mantienen el XHR colgado hasta que la red
+ *    regresa en lugar de fallarlo rapido)
  *  - errores con response HTTP (400 validacion, 409 conflicto de slot)
  *    se propagan al mutation.onError normal
  *
@@ -132,11 +135,20 @@ export async function createReservation(
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return queueReservationLocally(payload);
   }
+
+  // AbortController adicional al timeout de axios: el evento 'offline' nos
+  // avisa en cuanto el navegador detecta corte de red, y abortamos sin
+  // esperar los 15s del timeout — si no, algunos browsers (y la combinacion
+  // nginx + reverse proxy) dejan el POST colgado hasta reconexion.
+  const ctrl = new AbortController();
+  const onOffline = () => ctrl.abort();
+  window.addEventListener('offline', onOffline, { once: true });
+
   try {
     const res = await api.post<{ data: Reservation | QueuedReservationResult }>(
       '/reservations',
       payload,
-      { timeout: NETWORK_TIMEOUT_MS },
+      { timeout: NETWORK_TIMEOUT_MS, signal: ctrl.signal },
     );
     const body = res.data?.data;
     const queued =
@@ -147,11 +159,28 @@ export async function createReservation(
     }
     return { kind: 'confirmed', data: body as Reservation };
   } catch (err) {
-    if (isNetworkError(err)) {
+    // Si el abort fue porque se fue la red o axios timeouteo sin respuesta,
+    // encolamos localmente. Un cancel voluntario del AbortController fuera
+    // de este flujo no existe aqui, asi que CanceledError tambien lo
+    // tratamos como corte de red.
+    if (isNetworkError(err) || isAbortError(err)) {
       return queueReservationLocally(payload);
     }
     throw err;
+  } finally {
+    window.removeEventListener('offline', onOffline);
   }
+}
+
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; code?: string; message?: string };
+  return (
+    e.name === 'CanceledError' ||
+    e.name === 'AbortError' ||
+    e.code === 'ERR_CANCELED' ||
+    (typeof e.message === 'string' && e.message.toLowerCase().includes('canceled'))
+  );
 }
 
 export async function updateReservation(
