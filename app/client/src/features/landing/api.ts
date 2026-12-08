@@ -102,6 +102,17 @@ function isNetworkError(err: unknown): boolean {
   );
 }
 
+function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; code?: string; message?: string };
+  return (
+    e.name === 'CanceledError' ||
+    e.name === 'AbortError' ||
+    e.code === 'ERR_CANCELED' ||
+    (typeof e.message === 'string' && e.message.toLowerCase().includes('canceled'))
+  );
+}
+
 export async function createPublicReservation(
   payload: PublicReservationPayload,
 ): Promise<ReservationOutcome> {
@@ -112,11 +123,18 @@ export async function createPublicReservation(
     return queueLocallyAndNotify(payload);
   }
 
+  // AbortController extra al timeout de axios: si la red se cae a la mitad
+  // de la peticion, el evento 'offline' aborta inmediatamente — algunos
+  // browsers dejan el XHR colgado hasta reconexion si no lo forzamos.
+  const ctrl = new AbortController();
+  const onOffline = () => ctrl.abort();
+  window.addEventListener('offline', onOffline, { once: true });
+
   try {
     const res = await api.post<{ data: PublicReservationResult | QueuedReservationResult }>(
       '/public/reservations',
       payload,
-      { timeout: NETWORK_TIMEOUT_MS },
+      { timeout: NETWORK_TIMEOUT_MS, signal: ctrl.signal },
     );
     // El service worker responde con 202 cuando guardo el payload en la
     // cola offline (IndexedDB). Lo distinguimos del 201 real del backend.
@@ -129,12 +147,14 @@ export async function createPublicReservation(
     }
     return { kind: 'confirmed', data: body as PublicReservationResult };
   } catch (err) {
-    if (isNetworkError(err)) {
+    if (isNetworkError(err) || isAbortError(err)) {
       // No pudimos alcanzar el server (offline mid-flight o SW no activo
       // aun). Encolamos localmente para no perder la reserva.
       return queueLocallyAndNotify(payload);
     }
     throw err;
+  } finally {
+    window.removeEventListener('offline', onOffline);
   }
 }
 

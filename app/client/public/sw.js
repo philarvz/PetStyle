@@ -10,7 +10,7 @@
 //
 // Deliberadamente sin Workbox para no agregar dependencias de build.
 
-const VERSION = 'petstyle-v4';
+const VERSION = 'petstyle-v5';
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 
@@ -266,6 +266,13 @@ self.addEventListener('message', (event) => {
       }),
     );
   }
+  // Al cerrar sesion limpiamos el cache runtime: contenia respuestas de la
+  // API con datos del usuario anterior (clientes, servicios, agenda...) y
+  // no queremos que un segundo usuario en el mismo dispositivo los vea
+  // mientras no hay red.
+  if (event.data && event.data.type === 'petstyle:clear-api-cache') {
+    event.waitUntil(caches.delete(RUNTIME));
+  }
 });
 
 // Background Sync: Chrome/Edge/Opera. Safari aun no lo soporta, por eso
@@ -282,10 +289,13 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
 
-  // Las llamadas al backend (POST/PUT/DELETE) las manejamos aparte para
-  // encolar la reservacion publica si cae la red. En deploys bajo subruta
-  // el API esta en ${SCOPE_PATH}api/, por eso comparamos contra la ruta
-  // scoped y tambien contra el string crudo (dev local sin basepath).
+  // Las llamadas al backend las manejamos aparte: POST/PUT/DELETE en rutas
+  // encolables van a la cola offline; los GET van a network-first con
+  // fallback a cache para que las listas ya visitadas (clientes, servicios,
+  // paquetes, etc.) sigan visibles sin red.
+  // En deploys bajo subruta el API esta en ${SCOPE_PATH}api/, por eso
+  // comparamos contra la ruta scoped y tambien contra el string crudo
+  // (dev local sin basepath).
   const apiScopedPrefix = `${SCOPE_PATH}api/`;
   if (
     url.origin === self.location.origin &&
@@ -293,8 +303,14 @@ self.addEventListener('fetch', (event) => {
   ) {
     if (isQueueableRequest(url, req.method)) {
       event.respondWith(handleQueueableRequest(req));
+      return;
     }
-    // Para el resto de /api/** dejamos pasar sin cachear.
+    if (req.method === 'GET' && isCacheableApiGet(url)) {
+      event.respondWith(apiNetworkFirst(req));
+      return;
+    }
+    // Para el resto (POST/PUT/DELETE no-encolables, GET no cacheables)
+    // dejamos pasar sin interceptar.
     return;
   }
 
@@ -313,6 +329,58 @@ self.addEventListener('fetch', (event) => {
   // Assets estaticos: cache-first.
   event.respondWith(cacheFirst(req));
 });
+
+// Endpoints que NO deben leerse de cache: datos sensibles a sesion
+// (pending-count, summary en vivo) o que cambian a cada segundo. Para los
+// demas GET bajo /api/ hacemos network-first + fallback cache, que es
+// exactamente lo que el usuario espera: ver los ultimos datos cargados
+// cuando se va la red.
+const API_NO_CACHE_SUFFIXES = [
+  '/api/auth/',
+  '/api/public/env',
+];
+
+function isCacheableApiGet(url) {
+  const path = url.pathname;
+  for (const skip of API_NO_CACHE_SUFFIXES) {
+    if (path.includes(skip)) return false;
+  }
+  return true;
+}
+
+async function apiNetworkFirst(req) {
+  try {
+    const fresh = await fetch(req);
+    if (fresh && fresh.ok && fresh.status === 200) {
+      // Clonamos antes de responder: el body de una Response es un stream
+      // de un solo uso. Guardamos la copia en el runtime cache.
+      const cache = await caches.open(RUNTIME);
+      cache.put(req, fresh.clone()).catch(() => {});
+    }
+    return fresh;
+  } catch {
+    const cached = await caches.match(req);
+    if (cached) {
+      // Devolvemos la copia cacheada con un header custom por si el cliente
+      // quiere mostrar un indicador "datos sin conexion".
+      const headers = new Headers(cached.headers);
+      headers.set('X-Petstyle-From-Cache', '1');
+      const body = await cached.clone().blob();
+      return new Response(body, {
+        status: cached.status,
+        statusText: cached.statusText,
+        headers,
+      });
+    }
+    return new Response(
+      JSON.stringify({
+        error: 'offline',
+        message: 'Sin conexion y sin datos en cache para esta vista.',
+      }),
+      { status: 503, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+}
 
 async function navigationHandler(req) {
   try {
