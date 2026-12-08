@@ -10,7 +10,7 @@
 //
 // Deliberadamente sin Workbox para no agregar dependencias de build.
 
-const VERSION = 'petstyle-v5';
+const VERSION = 'petstyle-v6';
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 
@@ -122,6 +122,61 @@ async function updateAttempts(id, lastError) {
   });
 }
 
+// --- Lock de drenado (vs. duplicados) ---
+//
+// Con Background Sync + mensajes postMessage + drenado foreground del
+// cliente pueden coincidir dos drainers sobre la misma entry y generar un
+// POST duplicado. Usamos `drainingUntil` dentro de IndexedDB como lock:
+// solo el drainer que lo gane (tx readwrite) procesa la entry; los otros
+// la saltan hasta que expira el lock (30s) o se libera.
+
+const DRAIN_LOCK_TTL_MS = 30000;
+
+async function tryAcquireLock(id) {
+  const db = await openDb();
+  return new Promise((resolve) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const getReq = store.get(id);
+    getReq.onsuccess = () => {
+      const row = getReq.result;
+      if (!row) { resolve(false); return; }
+      const now = Date.now();
+      if (row.drainingUntil && row.drainingUntil > now) {
+        resolve(false);
+        return;
+      }
+      row.drainingUntil = now + DRAIN_LOCK_TTL_MS;
+      store.put(row);
+    };
+    tx.oncomplete = () => { db.close(); resolve(true); };
+    tx.onerror = () => resolve(false);
+  });
+}
+
+async function releaseLock(id) {
+  try {
+    const db = await openDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      const getReq = store.get(id);
+      getReq.onsuccess = () => {
+        const row = getReq.result;
+        if (!row) return;
+        row.drainingUntil = null;
+        store.put(row);
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => resolve();
+    });
+  } catch { /* ignore */ }
+}
+
+// Serializa drenados en el SW: si llega un `sync` y un postMessage al
+// mismo tiempo, no corren dos `flushQueue` en paralelo.
+let inflightFlush = null;
+
 // Rutas que vamos a encolar cuando el POST falle por red caida.
 //  - /api/public/reservations: la reserva publica desde la landing (sin JWT).
 //  - /api/reservations: alta de reserva desde el panel (requiere JWT).
@@ -174,6 +229,12 @@ async function notifyClients(message) {
 }
 
 async function flushQueue() {
+  if (inflightFlush) return inflightFlush;
+  inflightFlush = doFlushQueue().finally(() => { inflightFlush = null; });
+  return inflightFlush;
+}
+
+async function doFlushQueue() {
   const entries = await listQueued();
   if (!entries.length) return { flushed: 0, failed: 0 };
   let flushed = 0;
@@ -182,6 +243,11 @@ async function flushQueue() {
     // Si en mitad del drain el navegador perdio la red, no seguimos
     // intentando; dejamos las entries para la proxima pasada.
     if (self.navigator && self.navigator.onLine === false) break;
+
+    // Lock por entry: si el cliente foreground o un `sync` previo la
+    // tiene, la saltamos. Previene duplicados por drenados concurrentes.
+    const got = await tryAcquireLock(entry.id);
+    if (!got) continue;
 
     const ctrl = new AbortController();
     const timeout = setTimeout(() => ctrl.abort(), 10000);
@@ -205,6 +271,7 @@ async function flushQueue() {
         // Token caducado desde que se encolo. No descartamos: el cliente
         // reintentara cuando el usuario vuelva a abrir la app logueado.
         await updateAttempts(entry.id, 'HTTP 401 (auth expirada)');
+        await releaseLock(entry.id);
         failed++;
       } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
         // La BD rechazo el payload (validacion, conflicto de slot, etc).
@@ -218,11 +285,13 @@ async function flushQueue() {
         });
       } else {
         await updateAttempts(entry.id, `HTTP ${res.status}`);
+        await releaseLock(entry.id);
         failed++;
       }
     } catch (err) {
       clearTimeout(timeout);
       await updateAttempts(entry.id, err && err.message ? err.message : 'network error');
+      await releaseLock(entry.id);
       failed++;
     }
   }

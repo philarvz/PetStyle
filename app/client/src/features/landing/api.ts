@@ -1,5 +1,5 @@
 import { api } from '@/api/client';
-import { clientDrainQueue, emitQueueMessage, enqueueFromClient, requestFlush } from '@/pwa/offlineQueue';
+import { clientDrainQueue, enqueueFromClient, requestFlush } from '@/pwa/offlineQueue';
 
 export type PublicService = {
   id: number;
@@ -85,7 +85,10 @@ export async function createPublicReservation(
   payload: PublicReservationPayload,
 ): Promise<ReservationOutcome> {
   const entry = await enqueueFromClient(fullReservationUrl(), payload);
-  emitQueueMessage({ type: 'petstyle:queued-reservation', createdAt: entry.createdAt });
+  // Nota: el toast "Reserva guardada" ya se emitio desde el click del
+  // formulario (BookingSection) via emitQueueMessage, para que el feedback
+  // aparezca en el mismo frame que el boton se habilita de nuevo. Aqui
+  // solo disparamos el sync.
   void requestFlush();
   return {
     kind: 'queued',
