@@ -17,7 +17,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AxiosError } from 'axios';
 import { z } from 'zod';
 import { palette } from '@/theme';
 import { listTutors } from '@/features/clients/api';
@@ -149,29 +148,34 @@ export function NewAppointmentDialog({
     }
   }, [stationId, stations, setValue]);
 
-  const submit = handleSubmit(async (values) => {
+  const submit = handleSubmit((values) => {
     setSubmitError(null);
-    try {
-      const payload: SaveReservationPayload = {
-        petId: values.petId,
-        stationId: values.stationId,
-        stylistId: values.stylistId,
-        baseKind: values.baseKind,
-        packageId: values.baseKind === 'PACKAGE' ? values.packageId ?? null : null,
-        serviceId: values.baseKind === 'SERVICE' ? values.serviceId ?? null : null,
-        startAt: values.startAt,
-        notes: values.notes ? values.notes : null,
-        addonServiceIds: values.addonServiceIds,
-      };
-      const result = await onSubmit(payload);
-      onCreated(result?.queued ?? false);
-    } catch (err) {
-      const msg =
-        err instanceof AxiosError
-          ? err.response?.data?.message ?? err.message
-          : 'No se pudo crear la reservación.';
-      setSubmitError(msg);
-    }
+    const payload: SaveReservationPayload = {
+      petId: values.petId,
+      stationId: values.stationId,
+      stylistId: values.stylistId,
+      baseKind: values.baseKind,
+      packageId: values.baseKind === 'PACKAGE' ? values.packageId ?? null : null,
+      serviceId: values.baseKind === 'SERVICE' ? values.serviceId ?? null : null,
+      startAt: values.startAt,
+      notes: values.notes ? values.notes : null,
+      addonServiceIds: values.addonServiceIds,
+    };
+    // Cerramos el modal YA, sin esperar a onSubmit. El flujo offline-first
+    // de `createReservation` escribe a IndexedDB en microsegundos y el
+    // OfflineSyncManager se encarga del feedback (toast "guardada",
+    // "sincronizada" o "rechazada"). Antes awaitabamos `onSubmit`, pero si
+    // algo en el pipeline (p. ej. un SW viejo todavia activo, o un tab
+    // pre-update que corre codigo cacheado) tardaba, el modal quedaba
+    // bloqueado. Mejor desacoplar: el modal cierra siempre.
+    onCreated(true);
+    // Fire-and-forget: disparamos la mutation (que llama a createReservation
+    // -> enqueueFromClient + requestFlush). Los errores imposibles de surface
+    // en UI (IndexedDB sin permisos, cuota llena) los logeamos a consola.
+    onSubmit(payload).catch((err) => {
+      // eslint-disable-next-line no-console
+      console.error('[reservations] fallo al guardar la reserva localmente:', err);
+    });
   });
 
   return (
