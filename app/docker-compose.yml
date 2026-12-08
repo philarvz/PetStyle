@@ -9,9 +9,17 @@
 # Ejemplos:
 #   Proxy en contenedor (sin puertos):  -f docker-compose.yml -f docker-compose.db-network.yml
 #   Proxy en el host (puertos, como antes): -f docker-compose.yml -f docker-compose.ports.yml
+#
+# Convencion de nombres (importante para coherencia con los otros proyectos del aula):
+#   - Service name (petstyle-api / petstyle-front): el nombre interno de compose. Lo usa
+#     Jenkins en `build petstyle-api` y `ps -q petstyle-api`, por eso NO se cambia.
+#   - Image name (petstyle-backend / petstyle-frontend): el tag de la imagen construida.
+#     Sigue el patron *-backend / *-frontend como PetFinder, VetCare, etc.
+#   - Container name: por defecto `petstyle-<api|front>-<env>`, lo referencia el reverse
+#     proxy nginx (ver `infra/nginx/petstyle.conf.template`). Tampoco se cambia.
 services:
   petstyle-api:
-    image: petstyle-api:${ENV_STAGE:-${ENV_IMAGE_TAG:?Define ENV_STAGE (test o prod)}}
+    image: petstyle-backend:${ENV_STAGE:-${ENV_IMAGE_TAG:?Define ENV_STAGE (test o prod)}}
     build:
       context: ./service
     container_name: ${ENV_API_CONTAINER:-petstyle-api-${ENV_STAGE:-${ENV_IMAGE_TAG}}}
@@ -39,7 +47,7 @@ services:
       - app
 
   petstyle-front:
-    image: petstyle-front:${ENV_STAGE:-${ENV_IMAGE_TAG:?Define ENV_STAGE (test o prod)}}
+    image: petstyle-frontend:${ENV_STAGE:-${ENV_IMAGE_TAG:?Define ENV_STAGE (test o prod)}}
     build:
       context: ./client
       args:

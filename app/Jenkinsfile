@@ -116,7 +116,14 @@ pipeline {
         }
         stage('Desplegar') {
             steps {
-                sh '. "$APP_DIR/.deploy-vars"; docker compose -p $COMPOSE_PROJECT_NAME $CF --env-file $ENV_PATH up -d --remove-orphans'
+                // `--force-recreate` garantiza que los contenedores recarguen la imagen
+                // que acaba de construir el stage anterior aunque el tag siga siendo el
+                // mismo (petstyle-backend:test / petstyle-frontend:prod). Sin esto, Docker
+                // Compose a veces mantenia los contenedores viejos corriendo una imagen
+                // sin etiqueta: el build ponia el tag en la imagen nueva, los contenedores
+                // seguian atados a la hash anterior, y `docker ps --filter ancestor=...` ya
+                // no las reconocia. Con force-recreate se evita ese "contenedor fantasma".
+                sh '. "$APP_DIR/.deploy-vars"; docker compose -p $COMPOSE_PROJECT_NAME $CF --env-file $ENV_PATH up -d --remove-orphans --force-recreate'
             }
         }
         stage('Verificar') {
