@@ -318,21 +318,18 @@ export function ReservationsPage() {
       <NewAppointmentDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
-        onCreated={(queued) => {
+        onCreated={() => {
+          // El OfflineSyncManager muestra el toast ("Reserva guardada..."
+          // o "Reserva confirmada en el servidor") segun el estado de la
+          // red, asi que aqui solo cerramos el modal para no duplicar.
           setDialogOpen(false);
-          setToast({
-            msg: queued
-              ? 'Reserva guardada sin red. Se enviara sola cuando vuelva la conexion.'
-              : 'Reservación creada correctamente.',
-            severity: 'success',
-          });
         }}
         stations={stations}
         stylists={stylists}
         defaults={dialogDefaults}
         onSubmit={async (payload) => {
-          const outcome = await createMutation.mutateAsync(payload);
-          return { queued: outcome.kind === 'queued' };
+          await createMutation.mutateAsync(payload);
+          return { queued: true };
         }}
       />
 
