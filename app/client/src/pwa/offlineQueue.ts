@@ -32,6 +32,41 @@ export type QueueEntry = {
   lastTriedAt?: number;
 };
 
+/**
+ * Agrega una entrada a la cola desde el cliente (fuera del SW). Lo
+ * usamos cuando el navegador ya sabe que no hay red (`navigator.onLine
+ * === false`) o cuando la peticion se cae antes de que el SW pueda
+ * interceptarla (p. ej. un deploy donde el SW aun no esta registrado).
+ * El SW lee la misma cola para reenviar cuando vuelva la red.
+ */
+export async function enqueueFromClient(
+  url: string,
+  body: unknown,
+): Promise<{ id: number; createdAt: number }> {
+  if (typeof indexedDB === 'undefined') {
+    throw new Error('IndexedDB no disponible');
+  }
+  const db = await openDb();
+  const entry = {
+    url,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+    createdAt: Date.now(),
+    attempts: 0,
+  };
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(QUEUE_STORE, 'readwrite');
+    const store = tx.objectStore(QUEUE_STORE);
+    const req = store.add(entry);
+    req.onsuccess = () => {
+      resolve({ id: req.result as number, createdAt: entry.createdAt });
+    };
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => db.close();
+  });
+}
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(QUEUE_DB_NAME, QUEUE_DB_VERSION);
@@ -124,4 +159,86 @@ export function onQueueMessage(cb: (msg: QueueMessage) => void): () => void {
   };
   navigator.serviceWorker.addEventListener('message', listener);
   return () => navigator.serviceWorker.removeEventListener('message', listener);
+}
+
+type ClientEmitter = (msg: QueueMessage) => void;
+const clientEmitters = new Set<ClientEmitter>();
+
+/**
+ * Bus ligero para notificar desde el cliente (enqueueFromClient,
+ * fallback de sync en foreground) a OfflineSyncManager. Los mensajes
+ * del SW llegan por postMessage y no se mezclan con esto.
+ */
+export function emitQueueMessage(msg: QueueMessage): void {
+  clientEmitters.forEach((cb) => {
+    try {
+      cb(msg);
+    } catch {
+      /* ignorar errores de suscriptores */
+    }
+  });
+}
+
+export function subscribeQueueMessages(cb: ClientEmitter): () => void {
+  clientEmitters.add(cb);
+  return () => clientEmitters.delete(cb);
+}
+
+async function removePending(id: number): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(QUEUE_STORE, 'readwrite');
+    tx.objectStore(QUEUE_STORE).delete(id);
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/**
+ * Drena la cola desde el cliente. Solo se usa como fallback cuando el
+ * SW no esta registrado (entorno dev, deploy donde /sw.js aun no vive
+ * en el scope correcto). Cuando el SW esta activo, el drenado lo hace
+ * el por Background Sync o via message, que es mas robusto porque
+ * sobrevive al cierre de la pestana.
+ */
+export async function clientDrainQueue(): Promise<{ flushed: number; failed: number }> {
+  const entries = await listPending();
+  if (!entries.length) return { flushed: 0, failed: 0 };
+  let flushed = 0;
+  let failed = 0;
+  for (const entry of entries) {
+    try {
+      const res = await fetch(entry.url, {
+        method: entry.method,
+        headers: entry.headers,
+        body: entry.body,
+      });
+      if (res.ok) {
+        await removePending(entry.id);
+        flushed++;
+        emitQueueMessage({
+          type: 'petstyle:queued-reservation-synced',
+          id: entry.id,
+          createdAt: entry.createdAt,
+        });
+      } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+        // Validacion/conflicto del backend; no tiene sentido reintentar.
+        await removePending(entry.id);
+        failed++;
+        emitQueueMessage({
+          type: 'petstyle:queued-reservation-rejected',
+          id: entry.id,
+          status: res.status,
+        });
+      } else {
+        failed++;
+      }
+    } catch {
+      failed++;
+    }
+  }
+  return { flushed, failed };
 }
