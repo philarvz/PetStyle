@@ -87,7 +87,6 @@ export function AuthShell({ title, subtitle, children }: Props) {
 
         <Stack spacing={3} sx={{ position: 'relative', maxWidth: 460 }}>
           <Typography variant="h3" sx={{ fontWeight: 400, lineHeight: 1.1 }}>
-            Un panel pensado para quienes aman consentir mascotas.
           </Typography>
           <Typography variant="body1" sx={{ color: palette.inkMuted, maxWidth: 420 }}>
             Agenda citas, sigue cada etapa del servicio y avisa al tutor cuando su mejor amigo esté listo.
